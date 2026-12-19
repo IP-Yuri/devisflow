@@ -334,44 +334,91 @@ export default function DemoWorkspacePage() {
               </Card>
             </div>
 
-            {/* Active projects health */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">
-                  {isFr ? "Santé des marges par projet (HT)" : "Project margin health (HT)"}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="divide-y divide-border pt-0">
-                {state.projects.map((p) => {
-                  const f = computeProjectFinancials(p, thresholds, DEMO_TODAY);
-                  return (
-                    <div key={p.id} className="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold">{p.title}</p>
-                        <p className="text-xs tabular-nums text-muted-foreground">
-                          {isFr ? "Revenu HT" : "Revenue HT"} {formatCurrency(f.revenueHtCentimes, p.currency, locale)} ·{" "}
-                          {isFr ? "Coûts" : "Costs"} {formatCurrency(f.totalCostsHtCentimes, p.currency, locale)} ·{" "}
-                          {isFr ? "Profit" : "Profit"} {formatCurrency(f.netProfitHtCentimes, p.currency, locale)}
-                        </p>
+            {/* Active projects health with visual revenue vs costs bar */}
+            <div className="grid gap-6 lg:grid-cols-12">
+              <Card className="lg:col-span-7">
+                <CardHeader>
+                  <CardTitle className="text-base">
+                    {isFr ? "Santé des marges par projet (HT)" : "Project margin health (HT)"}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="divide-y divide-border pt-0">
+                  {state.projects.map((p) => {
+                    const f = computeProjectFinancials(p, thresholds, DEMO_TODAY);
+                    const costPct =
+                      f.revenueHtCentimes > 0
+                        ? Math.min(100, Math.round((f.totalCostsHtCentimes / f.revenueHtCentimes) * 100))
+                        : 0;
+                    const profitPct = Math.max(0, 100 - costPct);
+                    return (
+                      <div key={p.id} className="space-y-3 py-4">
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold">{p.title}</p>
+                            <p className="text-xs tabular-nums text-muted-foreground">
+                              {isFr ? "Revenu HT" : "Revenue HT"} {formatCurrency(f.revenueHtCentimes, p.currency, locale)} ·{" "}
+                              {isFr ? "Coûts" : "Costs"} {formatCurrency(f.totalCostsHtCentimes, p.currency, locale)} ·{" "}
+                              {isFr ? "Profit" : "Profit"} {formatCurrency(f.netProfitHtCentimes, p.currency, locale)}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2.5">
+                            <MarginBadge health={f.health} marginPercent={f.marginPercent} locale={locale} />
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                setSelectedProjectId(p.id);
+                                setTab("projects");
+                              }}
+                            >
+                              {isFr ? "Ouvrir" : "Open"}
+                            </Button>
+                          </div>
+                        </div>
+                        {/* Pure Minimal B&W Revenue split bar */}
+                        <div className="space-y-1">
+                          <div className="flex h-2 w-full overflow-hidden rounded-full bg-muted">
+                            <div
+                              className="h-full bg-primary transition-all"
+                              style={{ width: `${profitPct}%` }}
+                              title={`Profit ${profitPct}%`}
+                            />
+                            <div
+                              className="h-full bg-muted-foreground/35 transition-all"
+                              style={{ width: `${costPct}%` }}
+                              title={`Costs ${costPct}%`}
+                            />
+                          </div>
+                          <div className="flex justify-between text-[10px] text-muted-foreground tabular-nums">
+                            <span>{isFr ? `Bénéfice ${profitPct}%` : `Profit ${profitPct}%`}</span>
+                            <span>{isFr ? `Coûts ${costPct}%` : `Costs ${costPct}%`}</span>
+                          </div>
+                        </div>
                       </div>
-                      <div className="flex shrink-0 items-center gap-3">
-                        <MarginBadge health={f.health} marginPercent={f.marginPercent} locale={locale} />
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            setSelectedProjectId(p.id);
-                            setTab("projects");
-                          }}
-                        >
-                          {isFr ? "Ouvrir" : "Open"}
-                        </Button>
-                      </div>
+                    );
+                  })}
+                </CardContent>
+              </Card>
+
+              {/* Recent Activity Feed */}
+              <Card className="lg:col-span-5">
+                <CardHeader>
+                  <CardTitle className="text-base">
+                    {isFr ? "Activité récente" : "Recent activity"}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="divide-y divide-border pt-0">
+                  {state.activity.slice(0, 6).map((item) => (
+                    <div key={item.id} className="py-3 text-xs leading-relaxed">
+                      <p className="text-foreground">{isFr ? item.textFr : item.textEn}</p>
+                      <p className="mt-0.5 tabular-nums text-[10px] text-muted-foreground">
+                        {item.createdAt.slice(0, 10)}
+                      </p>
                     </div>
-                  );
-                })}
-              </CardContent>
-            </Card>
+                  ))}
+                </CardContent>
+              </Card>
+            </div>
           </div>
         )}
 

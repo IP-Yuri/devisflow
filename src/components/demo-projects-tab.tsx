@@ -9,7 +9,9 @@ import {
   Mail,
   MessageSquare,
   Plus,
+  Receipt,
   Sparkles,
+  Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -26,7 +28,15 @@ import {
   toCentimes,
 } from "@/lib/finance";
 import { DEMO_TODAY } from "@/lib/demo-data";
-import { addChangeOrder, addProjectCost, setMilestoneStatus } from "@/lib/workspace-store";
+import {
+  addChangeOrder,
+  addProjectCost,
+  billChangeOrder,
+  deleteChangeOrder,
+  deleteProjectCost,
+  setMilestoneStatus,
+  setProjectStatus,
+} from "@/lib/workspace-store";
 import type { Locale } from "@/lib/i18n";
 import type { CostCategory, Project, WorkspaceState } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -52,6 +62,7 @@ export function DemoProjectsTab({
   onSelectProject: (id: string | null) => void;
 }) {
   const isFr = locale === "fr";
+  const [statusFilter, setStatusFilter] = useState<"all" | Project["status"]>("all");
   const selected = state.projects.find((p) => p.id === selectedProjectId) ?? null;
 
   if (selected) {
@@ -65,21 +76,56 @@ export function DemoProjectsTab({
     );
   }
 
+  const visibleProjects = state.projects.filter(
+    (p) => statusFilter === "all" || p.status === statusFilter
+  );
+
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="font-display text-2xl font-semibold tracking-tight">
-          {isFr ? "Projets, Facturation & Marges" : "Projects, Invoices & Margins"}
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {isFr
-            ? "Ouvrez un projet pour gérer les échéances, envoyer une relance, ajouter un coût ou un Extra."
-            : "Open any project to manage milestones, copy reminders, log costs, or add a Change Order."}
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 className="font-display text-2xl font-semibold tracking-tight">
+            {isFr ? "Projets, Facturation & Marges" : "Projects, Invoices & Margins"}
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {isFr
+              ? "Ouvrez un projet pour gérer les échéances, envoyer une relance, ajouter un coût ou facturer un Extra."
+              : "Open any project to manage milestones, copy reminders, log costs, or bill a Change Order."}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {(
+            [
+              ["all", isFr ? "Tous" : "All"],
+              ["active", isFr ? "Actifs" : "Active"],
+              ["completed", isFr ? "Terminés" : "Completed"],
+              ["paused", isFr ? "En pause" : "Paused"],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setStatusFilter(key)}
+              className={cn(
+                "rounded-sm border px-2.5 py-1 text-xs font-medium transition-colors",
+                statusFilter === key
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border bg-card text-muted-foreground hover:text-foreground"
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
+      {visibleProjects.length === 0 ? (
+        <div className="rounded-sm border border-dashed border-border px-6 py-12 text-center text-sm text-muted-foreground">
+          {isFr ? "Aucun projet dans ce filtre pour l'instant." : "No projects match this filter yet."}
+        </div>
+      ) : (
       <div className="grid gap-4 md:grid-cols-2">
-        {state.projects.map((project) => {
+        {visibleProjects.map((project) => {
           const client = state.clients.find((c) => c.id === project.clientId);
           const fin = computeProjectFinancials(
             project,
@@ -106,7 +152,22 @@ export function DemoProjectsTab({
                   <p className="truncate font-semibold">{project.title}</p>
                   <p className="text-xs text-muted-foreground">{client?.companyName ?? "—"}</p>
                 </div>
-                <MarginBadge health={fin.health} marginPercent={fin.marginPercent} locale={locale} />
+                <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={project.status}
+            aria-label="Project status"
+            onChange={(e) => {
+              setProjectStatus(project.id, e.target.value as Project["status"]);
+              toast.success(isFr ? "Statut mis à jour." : "Project status updated.");
+            }}
+            className="h-8 rounded-sm border border-border bg-card px-2.5 text-xs font-medium"
+          >
+            <option value="active">{isFr ? "Actif" : "Active"}</option>
+            <option value="completed">{isFr ? "Terminé" : "Completed"}</option>
+            <option value="paused">{isFr ? "En pause" : "Paused"}</option>
+          </select>
+          <MarginBadge health={fin.health} marginPercent={fin.marginPercent} locale={locale} />
+        </div>
               </div>
 
               <div className="mt-5 grid w-full grid-cols-3 gap-2 border-y border-border/70 py-3 text-xs">
@@ -152,6 +213,7 @@ export function DemoProjectsTab({
           );
         })}
       </div>
+      )}
     </div>
   );
 }
@@ -294,7 +356,22 @@ function ProjectDetailView({
             {client?.companyName} · {project.currency} · TVA {project.tvaRatePercent}%
           </p>
         </div>
-        <MarginBadge health={fin.health} marginPercent={fin.marginPercent} locale={locale} />
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={project.status}
+            aria-label="Project status"
+            onChange={(e) => {
+              setProjectStatus(project.id, e.target.value as Project["status"]);
+              toast.success(isFr ? "Statut mis à jour." : "Project status updated.");
+            }}
+            className="h-8 rounded-sm border border-border bg-card px-2.5 text-xs font-medium"
+          >
+            <option value="active">{isFr ? "Actif" : "Active"}</option>
+            <option value="completed">{isFr ? "Terminé" : "Completed"}</option>
+            <option value="paused">{isFr ? "En pause" : "Paused"}</option>
+          </select>
+          <MarginBadge health={fin.health} marginPercent={fin.marginPercent} locale={locale} />
+        </div>
       </div>
 
       {/* Live HT Profit strip */}
@@ -536,9 +613,24 @@ function ProjectDetailView({
                           {categoryLabels[c.category][locale]} · {c.date}
                         </p>
                       </div>
-                      <span className="shrink-0 font-semibold tabular-nums">
-                        −{formatCurrency(c.amountHtCentimes, project.currency, locale)}
-                      </span>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="font-semibold tabular-nums">
+                          −{formatCurrency(c.amountHtCentimes, project.currency, locale)}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 w-7 p-0"
+                          aria-label={`Delete cost ${c.description}`}
+                          onClick={() => {
+                            deleteProjectCost(project.id, c.id);
+                            toast.success(isFr ? "Coût supprimé." : "Cost removed.");
+                          }}
+                        >
+                          <Trash2 className="size-3.5 text-muted-foreground" />
+                        </Button>
+                      </div>
                     </div>
                   ))
                 )}
@@ -611,7 +703,7 @@ function ProjectDetailView({
                   </p>
                 ) : (
                   project.changeOrders.map((co) => (
-                    <div key={co.id} className="flex items-center justify-between gap-2 py-2.5 text-sm">
+                    <div key={co.id} className="flex flex-col gap-2 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
                       <div className="min-w-0">
                         <p className="truncate font-medium">{co.title}</p>
                         <p className="text-[11px] tabular-nums text-muted-foreground">
@@ -621,9 +713,51 @@ function ProjectDetailView({
                           )}
                         </p>
                       </div>
-                      <span className="shrink-0 font-semibold tabular-nums text-emerald-700">
-                        +{formatCurrency(co.priceHtCentimes, project.currency, locale)} HT
-                      </span>
+                      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                        <span className="font-semibold tabular-nums text-emerald-700">
+                          +{formatCurrency(co.priceHtCentimes, project.currency, locale)} HT
+                        </span>
+                        {co.status === "billed" ? (
+                          <span className="rounded-sm border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold uppercase text-emerald-800">
+                            {isFr ? "Facturé" : "Billed"}
+                          </span>
+                        ) : (
+                          <>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-7 gap-1 px-2 text-xs"
+                              onClick={() => {
+                                const inv = billChangeOrder(project.id, co.id);
+                                if (inv) {
+                                  toast.success(
+                                    isFr
+                                      ? `Facture ${inv.invoiceNumber} créée dans Échéances !`
+                                      : `Invoice ${inv.invoiceNumber} created in Milestones!`
+                                  );
+                                }
+                              }}
+                            >
+                              <Receipt className="size-3" />
+                              {isFr ? "Facturer" : "Bill"}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 w-7 p-0"
+                              aria-label={`Delete extra ${co.title}`}
+                              onClick={() => {
+                                deleteChangeOrder(project.id, co.id);
+                                toast.success(isFr ? "Extra supprimé." : "Change Order removed.");
+                              }}
+                            >
+                              <Trash2 className="size-3.5 text-muted-foreground" />
+                            </Button>
+                          </>
+                        )}
+                      </div>
                     </div>
                   ))
                 )}

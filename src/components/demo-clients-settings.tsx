@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Building2, Plus, Save, X } from "lucide-react";
+import { Building2, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { computeProjectFinancials, formatCurrency } from "@/lib/finance";
 import { DEMO_TODAY } from "@/lib/demo-data";
-import { saveClient, updateStudioSettings } from "@/lib/workspace-store";
+import { deleteClient, saveClient, updateStudioSettings } from "@/lib/workspace-store";
 import type { Locale } from "@/lib/i18n";
 import type { CurrencyCode, WorkspaceState } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -18,6 +18,8 @@ import { cn } from "@/lib/utils";
 export function DemoClientsTab({ state, locale }: { state: WorkspaceState; locale: Locale }) {
   const isFr = locale === "fr";
   const [formOpen, setFormOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [companyName, setCompanyName] = useState("");
   const [contactName, setContactName] = useState("");
   const [email, setEmail] = useState("");
@@ -28,33 +30,50 @@ export function DemoClientsTab({ state, locale }: { state: WorkspaceState; local
   const [ifNumber, setIfNumber] = useState("");
   const [rc, setRc] = useState("");
 
+  const resetForm = () => {
+    setEditingId(null);
+    setCompanyName("");
+    setContactName("");
+    setEmail("");
+    setPhone("");
+    setPreferredLocale("fr");
+    setAddress("");
+    setIce("");
+    setIfNumber("");
+    setRc("");
+  };
+
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     if (!companyName.trim() || !contactName.trim()) {
       toast.error(isFr ? "Nom d'entreprise et contact requis." : "Company and contact name are required.");
       return;
     }
-    saveClient({
-      companyName: companyName.trim(),
-      contactName: contactName.trim(),
-      email: email.trim(),
-      phone: phone.trim(),
-      preferredLocale,
-      address: address.trim(),
-      ice: ice.trim(),
-      ifNumber: ifNumber.trim(),
-      rc: rc.trim(),
-      notes: "",
-    });
-    toast.success(isFr ? "Client ajouté !" : "Client added!");
-    setCompanyName("");
-    setContactName("");
-    setEmail("");
-    setPhone("");
-    setAddress("");
-    setIce("");
-    setIfNumber("");
-    setRc("");
+    saveClient(
+      {
+        companyName: companyName.trim(),
+        contactName: contactName.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        preferredLocale,
+        address: address.trim(),
+        ice: ice.trim(),
+        ifNumber: ifNumber.trim(),
+        rc: rc.trim(),
+        notes: "",
+      },
+      editingId ?? undefined
+    );
+    toast.success(
+      editingId
+        ? isFr
+          ? "Client mis à jour !"
+          : "Client updated!"
+        : isFr
+          ? "Client ajouté !"
+          : "Client added!"
+    );
+    resetForm();
     setFormOpen(false);
   };
 
@@ -71,7 +90,18 @@ export function DemoClientsTab({ state, locale }: { state: WorkspaceState; local
               : "Contacts and optional legal fields (ICE / IF / RC / Address) for invoice-ready client records."}
           </p>
         </div>
-        <Button onClick={() => setFormOpen((v) => !v)} size="lg">
+        <Button
+          onClick={() => {
+            if (formOpen) {
+              resetForm();
+              setFormOpen(false);
+            } else {
+              resetForm();
+              setFormOpen(true);
+            }
+          }}
+          size="lg"
+        >
           {formOpen ? <X className="size-4" /> : <Plus className="size-4" />}
           {formOpen ? (isFr ? "Fermer" : "Close") : isFr ? "Nouveau client" : "Add client"}
         </Button>
@@ -80,7 +110,15 @@ export function DemoClientsTab({ state, locale }: { state: WorkspaceState; local
       {formOpen && (
         <Card className="border-foreground/20">
           <CardHeader>
-            <CardTitle className="text-base">{isFr ? "Ajouter un client" : "Add a client"}</CardTitle>
+            <CardTitle className="text-base">
+              {editingId
+                ? isFr
+                  ? "Modifier le client"
+                  : "Edit client"
+                : isFr
+                  ? "Ajouter un client"
+                  : "Add a client"}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSave} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -181,6 +219,75 @@ export function DemoClientsTab({ state, locale }: { state: WorkspaceState; local
                     </p>
                   </div>
                 </div>
+                <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-border/60 pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 gap-1 px-2 text-xs"
+                    onClick={() => {
+                      setEditingId(c.id);
+                      setCompanyName(c.companyName);
+                      setContactName(c.contactName);
+                      setEmail(c.email);
+                      setPhone(c.phone);
+                      setPreferredLocale(c.preferredLocale);
+                      setAddress(c.address);
+                      setIce(c.ice);
+                      setIfNumber(c.ifNumber);
+                      setRc(c.rc);
+                      setFormOpen(true);
+                    }}
+                  >
+                    <Pencil className="size-3" />
+                    {isFr ? "Modifier" : "Edit"}
+                  </Button>
+                  {confirmDeleteId === c.id ? (
+                    <div className="flex items-center gap-1 rounded-sm border border-rose-300 bg-rose-50 px-1.5 py-0.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="destructive"
+                        className="h-6 px-2 text-[11px]"
+                        onClick={() => {
+                          const res = deleteClient(c.id);
+                          setConfirmDeleteId(null);
+                          if (!res.ok) {
+                            toast.error(
+                              isFr
+                                ? "Impossible : ce client est lié à un devis ou projet."
+                                : "Cannot delete: client has linked proposals or projects."
+                            );
+                          } else {
+                            toast.success(isFr ? "Client supprimé." : "Client deleted.");
+                          }
+                        }}
+                      >
+                        {isFr ? "Confirmer" : "Confirm"}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-6 px-2 text-[11px]"
+                        onClick={() => setConfirmDeleteId(null)}
+                      >
+                        {isFr ? "Non" : "No"}
+                      </Button>
+                    </div>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 w-7 p-0"
+                      aria-label={`Delete ${c.companyName}`}
+                      onClick={() => setConfirmDeleteId(c.id)}
+                    >
+                      <Trash2 className="size-3.5 text-muted-foreground" />
+                    </Button>
+                  )}
+                </div>
               </CardContent>
             </Card>
           );
@@ -201,6 +308,15 @@ export function DemoSettingsTab({ state, locale }: { state: WorkspaceState; loca
         isFr
           ? "Le seuil ambre doit être inférieur au seuil vert."
           : "Amber threshold must be lower than the green threshold."
+      );
+      return;
+    }
+    const splitSum = draft.defaultSplit[0] + draft.defaultSplit[1] + draft.defaultSplit[2];
+    if (splitSum !== 100 || draft.defaultSplit.some((n) => n <= 0)) {
+      toast.error(
+        isFr
+          ? `L'échéancier doit totaliser exactement 100 % (actuellement ${splitSum} %).`
+          : `Default milestone split must total exactly 100% (currently ${splitSum}%).`
       );
       return;
     }
@@ -337,6 +453,53 @@ export function DemoSettingsTab({ state, locale }: { state: WorkspaceState; loca
                   onChange={(e) => setDraft({ ...draft, amberMarginThreshold: Number(e.target.value) })}
                 />
               </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label>
+                {isFr
+                  ? "Échéancier par défaut (% — total 100 %)"
+                  : "Default milestone split (% — must equal 100%)"}
+              </Label>
+              <div className="grid grid-cols-3 gap-2">
+                {([0, 1, 2] as const).map((idx) => (
+                  <div key={idx} className="space-y-1">
+                    <span className="text-[10px] text-muted-foreground">
+                      {idx === 0
+                        ? isFr
+                          ? "Acompte"
+                          : "Deposit"
+                        : idx === 1
+                          ? isFr
+                            ? "Intermédiaire"
+                            : "Midpoint"
+                          : isFr
+                            ? "Solde"
+                            : "Final"}
+                    </span>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={98}
+                      value={draft.defaultSplit[idx]}
+                      onChange={(e) => {
+                        const next: [number, number, number] = [...draft.defaultSplit];
+                        next[idx] = Number(e.target.value);
+                        setDraft({ ...draft, defaultSplit: next });
+                      }}
+                    />
+                  </div>
+                ))}
+              </div>
+              <p
+                className={cn(
+                  "text-[11px] tabular-nums",
+                  draft.defaultSplit[0] + draft.defaultSplit[1] + draft.defaultSplit[2] === 100
+                    ? "text-muted-foreground"
+                    : "font-medium text-rose-700"
+                )}
+              >
+                Total: {draft.defaultSplit[0] + draft.defaultSplit[1] + draft.defaultSplit[2]}%
+              </p>
             </div>
             <div className="space-y-1">
               <Label>{isFr ? "Préfixe facture" : "Invoice prefix"}</Label>

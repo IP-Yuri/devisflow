@@ -333,6 +333,163 @@ export function addProjectCost(projectId: string, cost: Omit<ProjectCost, "id" |
   });
 }
 
+export function deleteClient(clientId: string): { ok: boolean; reason?: "in_use" } {
+  const s = getSnapshot();
+  const hasProposal = s.proposals.some((p) => p.clientId === clientId);
+  const hasProject = s.projects.some((p) => p.clientId === clientId);
+  if (hasProposal || hasProject) {
+    return { ok: false, reason: "in_use" };
+  }
+  writeState({ ...s, clients: s.clients.filter((c) => c.id !== clientId) });
+  return { ok: true };
+}
+
+export function duplicateProposal(proposalId: string): Proposal | null {
+  const s = getSnapshot();
+  const source = s.proposals.find((p) => p.id === proposalId);
+  if (!source) return null;
+  const nextNum = s.proposals.length + 14;
+  const copy: Proposal = {
+    ...source,
+    id: uid("prop"),
+    token: makeToken("p"),
+    reference: `DEV-2026-0${nextNum}`,
+    title: `${source.title} (${source.locale === "fr" ? "Copie" : "Copy"})`,
+    status: "draft",
+    selectedTierId: null,
+    approvedByName: null,
+    approvedAt: null,
+    revisionNote: null,
+    views: [],
+    tiers: source.tiers.map((t) => ({ ...t, id: uid("tier") })),
+    createdAt: new Date().toISOString(),
+  };
+  writeState({
+    ...s,
+    proposals: [copy, ...s.proposals],
+    activity: [
+      {
+        id: uid("act"),
+        entityType: "proposal",
+        entityId: copy.id,
+        textEn: `Duplicated ${source.reference} as draft ${copy.reference}`,
+        textFr: `${source.reference} dupliqué en brouillon ${copy.reference}`,
+        createdAt: copy.createdAt,
+      },
+      ...s.activity,
+    ],
+  });
+  return copy;
+}
+
+export function setProposalStatus(proposalId: string, status: Proposal["status"]) {
+  const s = getSnapshot();
+  writeState({
+    ...s,
+    proposals: s.proposals.map((p) => (p.id === proposalId ? { ...p, status } : p)),
+  });
+}
+
+export function deleteProposal(proposalId: string) {
+  const s = getSnapshot();
+  writeState({
+    ...s,
+    proposals: s.proposals.filter((p) => p.id !== proposalId),
+  });
+}
+
+export function setProjectStatus(projectId: string, status: Project["status"]) {
+  const s = getSnapshot();
+  const now = new Date().toISOString();
+  writeState({
+    ...s,
+    projects: s.projects.map((p) => (p.id === projectId ? { ...p, status } : p)),
+    activity: [
+      {
+        id: uid("act"),
+        entityType: "project",
+        entityId: projectId,
+        textEn: `Project status updated to ${status}`,
+        textFr: `Statut du projet mis à jour : ${status === "completed" ? "terminé" : status === "paused" ? "en pause" : "actif"}`,
+        createdAt: now,
+      },
+      ...s.activity,
+    ],
+  });
+}
+
+export function deleteProjectCost(projectId: string, costId: string) {
+  const s = getSnapshot();
+  writeState({
+    ...s,
+    projects: s.projects.map((p) =>
+      p.id === projectId ? { ...p, costs: p.costs.filter((c) => c.id !== costId) } : p
+    ),
+  });
+}
+
+export function deleteChangeOrder(projectId: string, changeOrderId: string) {
+  const s = getSnapshot();
+  writeState({
+    ...s,
+    projects: s.projects.map((p) =>
+      p.id === projectId
+        ? { ...p, changeOrders: p.changeOrders.filter((co) => co.id !== changeOrderId) }
+        : p
+    ),
+  });
+}
+
+export function billChangeOrder(projectId: string, changeOrderId: string): Milestone | null {
+  const s = getSnapshot();
+  const project = s.projects.find((p) => p.id === projectId);
+  const co = project?.changeOrders.find((x) => x.id === changeOrderId);
+  if (!project || !co || co.status === "billed") return null;
+
+  const totalInv = s.projects.reduce((acc, pr) => acc + pr.milestones.length, 13);
+  const dueDate = addDaysIso(new Date().toISOString().slice(0, 10), 14);
+  const milestone: Milestone = {
+    id: uid("ms"),
+    token: makeToken("inv"),
+    projectId,
+    invoiceNumber: `${s.settings.invoicePrefix}-2026-0${totalInv + 1}`,
+    label: `Extra — ${co.title}`,
+    percentage: 100,
+    amountHtCentimes: co.priceHtCentimes,
+    tvaCentimes: co.tvaCentimes,
+    amountTtcCentimes: co.priceTtcCentimes,
+    dueDate,
+    status: "sent",
+    paidAt: null,
+  };
+  const now = new Date().toISOString();
+  writeState({
+    ...s,
+    projects: s.projects.map((p) => {
+      if (p.id !== projectId) return p;
+      return {
+        ...p,
+        milestones: [...p.milestones, milestone],
+        changeOrders: p.changeOrders.map((x) =>
+          x.id === changeOrderId ? { ...x, status: "billed" } : x
+        ),
+      };
+    }),
+    activity: [
+      {
+        id: uid("act"),
+        entityType: "project",
+        entityId: projectId,
+        textEn: `Change order billed as invoice ${milestone.invoiceNumber}`,
+        textFr: `Extra facturé sous le numéro ${milestone.invoiceNumber}`,
+        createdAt: now,
+      },
+      ...s.activity,
+    ],
+  });
+  return milestone;
+}
+
 export function addChangeOrder(
   projectId: string,
   input: { title: string; description: string; priceHtCentimes: number; linkedCostHtCentimes: number; date: string }

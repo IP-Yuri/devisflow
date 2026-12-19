@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Copy, ExternalLink, Eye, FileText, Plus, X } from "lucide-react";
+import { Copy, CopyPlus, ExternalLink, Eye, FileText, Plus, Send, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,9 +11,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ProposalStatusBadge } from "@/components/status-badge";
 import { computeTaxBreakdown, formatCurrency, toCentimes } from "@/lib/finance";
-import { createProposal } from "@/lib/workspace-store";
+import { createProposal, deleteProposal, duplicateProposal, setProposalStatus } from "@/lib/workspace-store";
 import type { Locale } from "@/lib/i18n";
-import type { ProposalMode, WorkspaceState } from "@/lib/types";
+import type { ProposalMode, ProposalStatus, WorkspaceState } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 type TierDraft = {
@@ -63,7 +63,9 @@ export function DemoProposalsTab({
 }) {
   const isFr = locale === "fr";
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | ProposalStatus>("all");
   const [builderOpen, setBuilderOpen] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const [clientId, setClientId] = useState(state.clients[0]?.id ?? "");
   const [title, setTitle] = useState("");
@@ -74,6 +76,7 @@ export function DemoProposalsTab({
   const [tiers, setTiers] = useState<TierDraft[]>(() => defaultTiers(locale));
 
   const filtered = state.proposals.filter((p) => {
+    if (statusFilter !== "all" && p.status !== statusFilter) return false;
     const client = state.clients.find((c) => c.id === p.clientId);
     const q = search.trim().toLowerCase();
     if (!q) return true;
@@ -401,13 +404,38 @@ export function DemoProposalsTab({
         </Card>
       )}
 
-      <div className="flex items-center gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder={isFr ? "Rechercher par titre, client ou réf..." : "Search title, client, or reference..."}
           className="max-w-sm"
         />
+        <div className="flex flex-wrap gap-1.5">
+          {(
+            [
+              ["all", isFr ? "Tous" : "All"],
+              ["draft", isFr ? "Brouillons" : "Draft"],
+              ["sent", isFr ? "Envoyés" : "Sent"],
+              ["viewed", isFr ? "Lus" : "Viewed"],
+              ["approved", isFr ? "Approuvés" : "Approved"],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setStatusFilter(key)}
+              className={cn(
+                "rounded-sm border px-2.5 py-1 text-xs font-medium transition-colors",
+                statusFilter === key
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border bg-card text-muted-foreground hover:text-foreground"
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {filtered.length === 0 ? (
@@ -475,18 +503,84 @@ export function DemoProposalsTab({
                       {formatCurrency(tax.ttcCentimes, p.currency, locale)} TTC
                     </p>
                   </div>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-1.5">
+                    {p.status === "draft" && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setProposalStatus(p.id, "sent");
+                          toast.success(isFr ? "Marquée envoyée !" : "Marked as sent!");
+                        }}
+                      >
+                        <Send className="size-3.5" />
+                        {isFr ? "Envoyer" : "Mark sent"}
+                      </Button>
+                    )}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        const dup = duplicateProposal(p.id);
+                        if (dup) {
+                          toast.success(
+                            isFr ? `Dupliquée en ${dup.reference} !` : `Duplicated as draft ${dup.reference}!`
+                          );
+                        }
+                      }}
+                      title={isFr ? "Dupliquer en brouillon" : "Duplicate as draft"}
+                    >
+                      <CopyPlus className="size-3.5" />
+                    </Button>
                     <Button variant="outline" size="sm" onClick={() => handleCopyLink(p.token)}>
                       <Copy className="size-3.5" />
-                      {isFr ? "Copier lien" : "Copy link"}
+                      {isFr ? "Lien" : "Copy"}
                     </Button>
                     <Link
                       href={`/p/${p.token}`}
                       className={cn(buttonVariants({ size: "sm" }), "gap-1.5")}
                     >
                       <ExternalLink className="size-3.5" />
-                      {isFr ? "Ouvrir" : "Open link"}
+                      {isFr ? "Ouvrir" : "Open"}
                     </Link>
+                    {p.status !== "approved" && (
+                      confirmDeleteId === p.id ? (
+                        <div className="flex items-center gap-1 rounded-sm border border-rose-300 bg-rose-50 px-1.5 py-0.5">
+                          <span className="text-[11px] font-medium text-rose-800">
+                            {isFr ? "Supprimer ?" : "Delete?"}
+                          </span>
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            className="h-6 px-2 text-[11px]"
+                            onClick={() => {
+                              deleteProposal(p.id);
+                              setConfirmDeleteId(null);
+                              toast.success(isFr ? `${p.reference} supprimée.` : `Deleted ${p.reference}.`);
+                            }}
+                          >
+                            {isFr ? "Oui" : "Yes"}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-6 px-2 text-[11px]"
+                            onClick={() => setConfirmDeleteId(null)}
+                          >
+                            {isFr ? "Non" : "No"}
+                          </Button>
+                        </div>
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setConfirmDeleteId(p.id)}
+                          aria-label={`Delete ${p.reference}`}
+                        >
+                          <Trash2 className="size-3.5 text-muted-foreground" />
+                        </Button>
+                      )
+                    )}
                   </div>
                 </div>
               </div>
