@@ -48,7 +48,7 @@ export function LandingClient() {
               <Badge variant="secondary" className="mb-5 h-auto max-w-full whitespace-normal px-3 py-1 text-left text-xs font-medium">
                 {t.hero.eyebrow}
               </Badge>
-              <h1 className="font-display text-4xl font-semibold leading-[1.12] tracking-tight sm:text-5xl">
+              <h1 className="font-display text-balance text-4xl font-semibold leading-[1.12] tracking-tight sm:text-5xl">
                 {t.hero.title}
               </h1>
               <p className="mt-5 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
@@ -106,15 +106,15 @@ export function LandingClient() {
                 <div className="mt-3 grid grid-cols-3 gap-2 rounded-xl bg-muted/50 px-3 py-2.5 text-xs">
                   <div>
                     <p className="text-[10px] text-muted-foreground">{t.mockup.htLabel}</p>
-                    <p className="font-semibold tabular-nums">30 000 MAD</p>
+                    <p className="font-semibold tabular-nums">{t.mockup.htValue}</p>
                   </div>
                   <div>
                     <p className="text-[10px] text-muted-foreground">{t.mockup.tvaLabel}</p>
-                    <p className="font-semibold tabular-nums">6 000 MAD</p>
+                    <p className="font-semibold tabular-nums">{t.mockup.tvaValue}</p>
                   </div>
                   <div className="text-right">
                     <p className="text-[10px] text-muted-foreground">{t.mockup.ttcLabel}</p>
-                    <p className="font-bold tabular-nums text-primary">36 000 MAD</p>
+                    <p className="font-bold tabular-nums text-primary">{t.mockup.ttcValue}</p>
                   </div>
                 </div>
 
@@ -153,7 +153,7 @@ export function LandingClient() {
                     <p className="text-[10px] uppercase tracking-wide opacity-80">{t.mockup.profitLabel}</p>
                     <p className="font-display text-lg font-semibold tabular-nums">{t.mockup.profitValue}</p>
                   </div>
-                  <span className="rounded-full bg-emerald-400/20 px-2.5 py-1 text-xs font-semibold text-emerald-100 ring-1 ring-emerald-300/30">
+                  <span className="rounded-full bg-primary-foreground/15 px-2.5 py-1 text-xs font-semibold text-primary-foreground ring-1 ring-primary-foreground/25">
                     {t.mockup.marginBadge}
                   </span>
                 </div>
@@ -183,7 +183,7 @@ export function LandingClient() {
         {/* How it works */}
         <section id="how" className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
           <p className="text-center text-xs font-semibold uppercase tracking-wider text-primary">{t.steps.eyebrow}</p>
-          <h2 className="font-display mx-auto mt-2 max-w-2xl text-center text-3xl font-semibold sm:text-4xl">
+          <h2 className="font-display mx-auto mt-2 max-w-2xl text-balance text-center text-3xl font-semibold sm:text-4xl">
             {t.steps.title}
           </h2>
           <ol className="mt-12 grid gap-6 md:grid-cols-3">
@@ -282,7 +282,7 @@ export function LandingClient() {
             </div>
 
             <div className="mt-16 rounded-3xl bg-primary px-6 py-12 text-center text-primary-foreground sm:px-10">
-              <h2 className="font-display text-2xl font-semibold sm:text-3xl">{t.ctaBanner.title}</h2>
+              <h2 className="font-display mx-auto max-w-xl text-balance text-2xl font-semibold sm:text-3xl">{t.ctaBanner.title}</h2>
               <p className="mt-2 text-sm opacity-85 sm:text-base">{t.ctaBanner.subtitle}</p>
               <Link
                 href="/signup"

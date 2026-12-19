@@ -4,6 +4,7 @@ import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { LangSwitch, useLang } from "@/components/lang-provider";
 import { copy } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 import { site } from "@/config/site";
 
 export function SiteHeader() {
@@ -27,7 +28,7 @@ export function SiteHeader() {
             {t.pricing}
           </Link>
           <LangSwitch />
-          <Link href="/login" className={`${buttonVariants({ variant: "ghost", size: "sm" })} hidden sm:inline-flex`}>
+          <Link href="/login" className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "hidden sm:inline-flex")}>
             {t.login}
           </Link>
           <Link href="/signup" className={buttonVariants({ size: "sm" })}>

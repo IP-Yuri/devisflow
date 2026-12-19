@@ -28,8 +28,11 @@ export const copy = {
         { name: "Premium", price: "45,000 MAD", note: "Full + event", active: false },
       ],
       htLabel: "Subtotal HT",
+      htValue: "30,000 MAD",
       tvaLabel: "TVA (20%)",
+      tvaValue: "6,000 MAD",
       ttcLabel: "Total TTC",
+      ttcValue: "36,000 MAD",
       milestonesLabel: "Auto-created milestones",
       milestones: [
         { label: "Deposit 40%", amount: "14,400 MAD", status: "Paid" },
@@ -179,8 +182,11 @@ export const copy = {
         { name: "Premium", price: "45 000 MAD", note: "Complet + event", active: false },
       ],
       htLabel: "Total HT",
+      htValue: "30 000 MAD",
       tvaLabel: "TVA (20 %)",
+      tvaValue: "6 000 MAD",
       ttcLabel: "Total TTC",
+      ttcValue: "36 000 MAD",
       milestonesLabel: "Échéances créées automatiquement",
       milestones: [
         { label: "Acompte 40 %", amount: "14 400 MAD", status: "Payé" },

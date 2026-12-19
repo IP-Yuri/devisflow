@@ -5,14 +5,27 @@ import fs from "node:fs";
 const base = process.env.BASE_URL ?? `http://localhost:${process.env.PORT ?? "3000"}`;
 const paths = process.argv.slice(2).length ? process.argv.slice(2) : ["/", "/login", "/signup"];
 fs.mkdirSync("shots", { recursive: true });
-const browser = await chromium.launch();
+
+async function launchBrowser() {
+  for (const opts of [{}, { channel: "chrome" }, { channel: "msedge" }]) {
+    try {
+      return await chromium.launch(opts);
+    } catch {
+      // try next installed browser
+    }
+  }
+  throw new Error("No browser found for screenshots. Run: npx playwright install chromium");
+}
+
+const browser = await launchBrowser();
 for (const [name, opts] of [["phone", devices["iPhone 13"]], ["desktop", { viewport: { width: 1440, height: 900 } }]]) {
   const page = await (await browser.newContext(opts)).newPage();
   for (const p of paths) {
     await page.goto(base + p, { waitUntil: "networkidle" });
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     const file = `shots/${name}${p === "/" ? "-home" : p.replaceAll("/", "-")}.png`;
     await page.screenshot({ path: file, fullPage: true });
-    console.log(file);
+    console.log(`${file} (overflow: ${overflow}px)`);
   }
 }
 await browser.close();

@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang={site.locale} data-theme={site.theme} className={`${sans.variable} ${serif.variable} ${rounded.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col font-sans">
+      <body className="min-h-full flex flex-col bg-background text-foreground font-sans">
         <LangProvider>
           {children}
           <Toaster richColors position="top-center" />
