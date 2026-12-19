@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter, Fraunces, Nunito } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
+import { LangProvider } from "@/components/lang-provider";
 import { site } from "@/config/site";
 import "./globals.css";
 
@@ -19,8 +20,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang={site.locale} data-theme={site.theme} className={`${sans.variable} ${serif.variable} ${rounded.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col font-sans">
-        {children}
-        <Toaster richColors position="top-center" />
+        <LangProvider>
+          {children}
+          <Toaster richColors position="top-center" />
+        </LangProvider>
       </body>
     </html>
   );
