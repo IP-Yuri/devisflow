@@ -27,6 +27,9 @@ export function SiteHeader() {
           <Link href="/#pricing" className="hidden px-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground sm:inline">
             {t.pricing}
           </Link>
+          <Link href="/demo" className="hidden px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground md:inline">
+            {locale === "fr" ? "Démo" : "Live Demo"}
+          </Link>
           <LangSwitch />
           <Link href="/login" className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "hidden sm:inline-flex")}>
             {t.login}

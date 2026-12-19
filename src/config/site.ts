@@ -5,7 +5,7 @@ export const site = {
   name: "DevisFlow",
   tagline: "Trackable proposals, milestone invoices, and real project profit — in one workspace.",
   description: "DevisFlow helps small agencies and B2B studios send tiered proposals, automate milestone invoicing (HT/TVA/TTC), and track net profit per project.",
-  theme: "corporate" as ThemeName,
+  theme: "minimal" as ThemeName,
   locale: "en",
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
   contactEmail: "hello@devisflow.example",

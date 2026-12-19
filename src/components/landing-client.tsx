@@ -59,8 +59,8 @@ export function LandingClient() {
                   {t.hero.primaryCta}
                   <ArrowRight className="size-4" />
                 </Link>
-                <Link href="#how" className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-12 px-6 text-base")}>
-                  {t.hero.secondaryCta}
+                <Link href="/demo" className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-12 px-6 text-base")}>
+                  {locale === "fr" ? "Tester la démo" : "Try live demo"}
                 </Link>
               </div>
               <p className="mt-5 text-xs text-muted-foreground">{t.hero.trustLine}</p>
