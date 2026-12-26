@@ -13,7 +13,7 @@ import { ProposalStatusBadge } from "@/components/status-badge";
 import { computeTaxBreakdown, formatCurrency, toCentimes } from "@/lib/finance";
 import { createProposal, deleteProposal, duplicateProposal, setProposalStatus } from "@/lib/workspace-store";
 import type { Locale } from "@/lib/i18n";
-import type { ProposalMode, ProposalStatus, WorkspaceState } from "@/lib/types";
+import type { ProposalMode, ProposalStatus, ServiceTemplate, WorkspaceState } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 type TierDraft = {
@@ -54,26 +54,64 @@ function defaultTiers(locale: Locale): TierDraft[] {
   ];
 }
 
+function tiersFromTemplate(tpl: ServiceTemplate, fallbackLocale: Locale): TierDraft[] {
+  const mapped: TierDraft[] = tpl.tiers.map((t) => ({
+    name: t.name,
+    description: t.description,
+    priceHt: String(Math.round(t.priceHtCentimes / 100)),
+    timeline: t.timeline,
+    deliverablesText: t.deliverables.join("\n"),
+    recommended: t.recommended,
+  }));
+  if (tpl.mode === "fixed" && mapped[0]) {
+    const base = defaultTiers(fallbackLocale);
+    base[1] = { ...mapped[0], recommended: true };
+    return base;
+  }
+  while (mapped.length < 3) {
+    mapped.push(defaultTiers(fallbackLocale)[mapped.length]);
+  }
+  return mapped.slice(0, 3);
+}
+
 export function DemoProposalsTab({
   state,
   locale,
+  initialTemplate = null,
+  onClearTemplate,
+  canEdit = true,
 }: {
   state: WorkspaceState;
   locale: Locale;
+  initialTemplate?: ServiceTemplate | null;
+  onClearTemplate?: () => void;
+  canEdit?: boolean;
 }) {
   const isFr = locale === "fr";
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | ProposalStatus>("all");
-  const [builderOpen, setBuilderOpen] = useState(false);
+  const [builderOpen, setBuilderOpen] = useState(Boolean(initialTemplate));
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const [clientId, setClientId] = useState(state.clients[0]?.id ?? "");
-  const [title, setTitle] = useState("");
-  const [summary, setSummary] = useState("");
+  const [title, setTitle] = useState(initialTemplate?.name ?? "");
+  const [summary, setSummary] = useState(initialTemplate?.summary ?? "");
   const [propLocale, setPropLocale] = useState<Locale>(state.settings.defaultLocale);
-  const [mode, setMode] = useState<ProposalMode>("tiered");
+  const [mode, setMode] = useState<ProposalMode>(initialTemplate?.mode ?? "tiered");
   const [validUntil, setValidUntil] = useState("2027-01-30");
-  const [tiers, setTiers] = useState<TierDraft[]>(() => defaultTiers(locale));
+  const [tiers, setTiers] = useState<TierDraft[]>(() =>
+    initialTemplate ? tiersFromTemplate(initialTemplate, locale) : defaultTiers(locale)
+  );
+
+  const applyTemplate = (tplId: string) => {
+    const tpl = state.templates.find((t) => t.id === tplId);
+    if (!tpl) return;
+    setTitle(tpl.name);
+    setSummary(tpl.summary);
+    setMode(tpl.mode);
+    setTiers(tiersFromTemplate(tpl, propLocale));
+    toast.success(isFr ? `Modèle « ${tpl.name} » appliqué !` : `Applied template "${tpl.name}"!`);
+  };
 
   const filtered = state.proposals.filter((p) => {
     if (statusFilter !== "all" && p.status !== statusFilter) return false;
@@ -160,24 +198,52 @@ export function DemoProposalsTab({
               : "3 tiers by default or fixed quote, real view tracking, and print-ready approval PDFs."}
           </p>
         </div>
-        <Button onClick={() => setBuilderOpen((v) => !v)} size="lg" className="shrink-0">
-          {builderOpen ? <X className="size-4" /> : <Plus className="size-4" />}
-          {builderOpen
-            ? isFr
-              ? "Fermer"
-              : "Close builder"
-            : isFr
-              ? "Nouvelle proposition"
-              : "New proposal"}
-        </Button>
+        {canEdit && (
+          <Button
+            onClick={() => {
+              setBuilderOpen((v) => !v);
+              onClearTemplate?.();
+            }}
+            size="lg"
+            className="shrink-0"
+          >
+            {builderOpen ? <X className="size-4" /> : <Plus className="size-4" />}
+            {builderOpen
+              ? isFr
+                ? "Fermer"
+                : "Close builder"
+              : isFr
+                ? "Nouvelle proposition"
+                : "New proposal"}
+          </Button>
+        )}
       </div>
 
-      {builderOpen && (
+      {builderOpen && canEdit && (
         <Card className="border-foreground/20">
-          <CardHeader>
+          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <CardTitle className="text-lg">
               {isFr ? "Créer une proposition" : "Build a proposal"}
             </CardTitle>
+            {state.templates.length > 0 && (
+              <select
+                aria-label={isFr ? "Charger un modèle" : "Load saved template"}
+                defaultValue=""
+                onChange={(e) => {
+                  if (e.target.value) applyTemplate(e.target.value);
+                }}
+                className="h-8 rounded-sm border border-border bg-background px-2.5 text-xs font-medium"
+              >
+                <option value="">
+                  {isFr ? "⚡ Charger un modèle enregistré..." : "⚡ Load saved template..."}
+                </option>
+                {state.templates.map((tpl) => (
+                  <option key={tpl.id} value={tpl.id}>
+                    {tpl.name} ({tpl.mode === "tiered" ? "3 options" : "fixe"})
+                  </option>
+                ))}
+              </select>
+            )}
           </CardHeader>
           <CardContent>
             <form onSubmit={handleCreate} className="space-y-5">

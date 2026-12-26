@@ -155,10 +155,89 @@ export type Project = {
   changeOrders: ChangeOrder[];
 };
 
+export type TeamRole = "owner" | "project_manager" | "accountant";
+
+export type ServiceTemplate = {
+  id: string;
+  name: string;
+  category: string;
+  mode: ProposalMode;
+  summary: string;
+  tiers: ProposalTier[];
+};
+
+export type RetainerStatus = "active" | "paused";
+
+export type RetainerInvoice = {
+  id: string;
+  token: string;
+  invoiceNumber: string;
+  monthLabel: string; // e.g. "2026-12"
+  amountHtCentimes: number;
+  tvaCentimes: number;
+  amountTtcCentimes: number;
+  dueDate: string;
+  status: Exclude<MilestoneStatus, "overdue">;
+  paidAt: string | null;
+};
+
+export type Retainer = {
+  id: string;
+  clientId: string;
+  title: string;
+  currency: CurrencyCode;
+  tvaRatePercent: number;
+  monthlyFeeHtCentimes: number;
+  monthlyCostHtCentimes: number;
+  billingDay: number;
+  status: RetainerStatus;
+  invoices: RetainerInvoice[];
+  createdAt: string;
+};
+
+export type AlertKind = "view" | "approval" | "revision" | "retainer";
+
+export type AlertItem = {
+  id: string;
+  kind: AlertKind;
+  entityType: "proposal" | "project" | "retainer";
+  entityId: string;
+  token?: string;
+  titleEn: string;
+  titleFr: string;
+  detailEn: string;
+  detailFr: string;
+  read: boolean;
+  createdAt: string;
+};
+
+export type AlertPreferences = {
+  notifyOnView: boolean;
+  notifyOnApproval: boolean;
+  notifyOnRevision: boolean;
+  notifyOnRetainer: boolean;
+  digestEmail: string;
+};
+
+export type TeamMember = {
+  id: string;
+  name: string;
+  email: string;
+  role: TeamRole;
+  status: "active" | "invited";
+  addedAt: string;
+};
+
 export type WorkspaceState = {
   settings: StudioSettings;
   clients: Client[];
   proposals: Proposal[];
   projects: Project[];
   activity: ActivityItem[];
+  templates: ServiceTemplate[];
+  retainers: Retainer[];
+  alerts: AlertItem[];
+  alertPreferences: AlertPreferences;
+  team: TeamMember[];
+  activeRole: TeamRole;
 };

@@ -6,31 +6,49 @@ import { useRouter } from "next/navigation";
 import {
   ArrowUpRight,
   Building2,
+  CalendarClock,
   Eye,
   FileText,
   FolderKanban,
+  Layers,
   LayoutDashboard,
+  Lock,
   RotateCcw,
   Settings,
+  Users,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LangSwitch, useLang } from "@/components/lang-provider";
+import { DemoAlertsBell } from "@/components/demo-alerts-bell";
 import { DemoProposalsTab } from "@/components/demo-proposals-tab";
+import { DemoTemplatesTab } from "@/components/demo-templates-tab";
 import { DemoProjectsTab } from "@/components/demo-projects-tab";
+import { DemoRetainersTab } from "@/components/demo-retainers-tab";
 import { DemoClientsTab, DemoSettingsTab } from "@/components/demo-clients-settings";
+import { DemoTeamTab } from "@/components/demo-team-tab";
 import { MarginBadge, MilestoneStatusBadge, ProposalStatusBadge } from "@/components/status-badge";
 import {
   computeProjectFinancials,
   effectiveMilestoneStatus,
   formatCurrency,
 } from "@/lib/finance";
+import { computeRetainerSummary, getRolePermissions } from "@/lib/upgrades";
 import { DEMO_TODAY } from "@/lib/demo-data";
-import { resetDemoWorkspace, useWorkspace } from "@/lib/workspace-store";
+import { resetDemoWorkspace, setActiveRole, useWorkspace } from "@/lib/workspace-store";
+import type { ServiceTemplate } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-type TabKey = "overview" | "proposals" | "projects" | "clients" | "settings";
+type TabKey =
+  | "overview"
+  | "proposals"
+  | "templates"
+  | "projects"
+  | "retainers"
+  | "clients"
+  | "team"
+  | "settings";
 
 export default function DemoWorkspacePage() {
   const router = useRouter();
@@ -39,6 +57,10 @@ export default function DemoWorkspacePage() {
   const state = useWorkspace();
   const [tab, setTab] = useState<TabKey>("overview");
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
+  const [pendingTemplate, setPendingTemplate] = useState<ServiceTemplate | null>(null);
+  const [templateKey, setTemplateKey] = useState(0);
+
+  const perms = getRolePermissions(state.activeRole);
 
   const thresholds = {
     green: state.settings.greenMarginThreshold,
@@ -58,6 +80,7 @@ export default function DemoWorkspacePage() {
     { collectedTtc: 0, waitingTtc: 0, overdueTtc: 0, profitHt: 0 }
   );
 
+  const retainerSummary = computeRetainerSummary(state.retainers, thresholds);
   const openProposals = state.proposals.filter((p) => p.status !== "approved" && p.status !== "declined");
   const overdueItems = state.projects.flatMap((project) =>
     project.milestones
@@ -72,16 +95,25 @@ export default function DemoWorkspacePage() {
   const navItems: { key: TabKey; label: string; icon: typeof LayoutDashboard }[] = [
     { key: "overview", label: isFr ? "Vue d'ensemble" : "Overview", icon: LayoutDashboard },
     { key: "proposals", label: isFr ? "Propositions" : "Proposals", icon: FileText },
+    { key: "templates", label: isFr ? "Modèles" : "Templates", icon: Layers },
     { key: "projects", label: isFr ? "Projets" : "Projects", icon: FolderKanban },
+    { key: "retainers", label: isFr ? "Abonnements" : "Retainers", icon: CalendarClock },
     { key: "clients", label: isFr ? "Clients" : "Clients", icon: Building2 },
+    { key: "team", label: isFr ? "Équipe" : "Team", icon: Users },
     { key: "settings", label: isFr ? "Réglages" : "Settings", icon: Settings },
   ];
+
+  const handleUseTemplate = (tpl: ServiceTemplate) => {
+    setPendingTemplate(tpl);
+    setTemplateKey((k) => k + 1);
+    setTab("proposals");
+  };
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
       {/* Top bar */}
       <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <Link href="/" className="flex shrink-0 items-center gap-2 font-display text-lg font-semibold tracking-tight">
               <span className="flex size-8 items-center justify-center rounded-sm bg-primary text-xs font-bold text-primary-foreground">
@@ -89,12 +121,13 @@ export default function DemoWorkspacePage() {
               </span>
               <span className="hidden sm:inline">DevisFlow</span>
             </Link>
-            <span className="hidden truncate border-l border-border pl-3 text-xs text-muted-foreground sm:inline">
+            <span className="hidden truncate border-l border-border pl-3 text-xs text-muted-foreground md:inline">
               {state.settings.studioName}
             </span>
           </div>
 
           <div className="flex items-center gap-2">
+            <DemoAlertsBell state={state} locale={locale} />
             <LangSwitch />
             <Button
               variant="outline"
@@ -102,6 +135,7 @@ export default function DemoWorkspacePage() {
               onClick={() => {
                 resetDemoWorkspace();
                 setSelectedProjectId(null);
+                setPendingTemplate(null);
                 toast.success(isFr ? "Données de démo réinitialisées." : "Demo data reset.");
               }}
               className="gap-1.5"
@@ -125,9 +159,10 @@ export default function DemoWorkspacePage() {
                   onClick={() => {
                     setTab(key);
                     if (key !== "projects") setSelectedProjectId(null);
+                    if (key !== "proposals") setPendingTemplate(null);
                   }}
                   className={cn(
-                    "-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-sm font-medium transition-colors",
+                    "-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-3 text-sm font-medium transition-colors",
                     active
                       ? "border-primary text-foreground"
                       : "border-transparent text-muted-foreground hover:text-foreground"
@@ -141,6 +176,31 @@ export default function DemoWorkspacePage() {
           </nav>
         </div>
       </header>
+
+      {/* Active role preview banner */}
+      {state.activeRole !== "owner" && (
+        <div className="border-b border-amber-200 bg-amber-50">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs text-amber-900 sm:px-6">
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <Lock className="size-3.5" />
+              {state.activeRole === "project_manager"
+                ? isFr
+                  ? "Aperçu Chef de projet — les bénéfices, factures et réglages sont masqués."
+                  : "Viewing as Project Manager — studio profit, invoicing & settings are hidden."
+                : isFr
+                  ? "Aperçu Comptable — les devis et la gestion d'équipe sont en lecture seule."
+                  : "Viewing as Accountant — proposals & team management are read-only."}
+            </span>
+            <button
+              type="button"
+              onClick={() => setActiveRole("owner")}
+              className="font-semibold underline underline-offset-4"
+            >
+              {isFr ? "Revenir Propriétaire" : "Back to Owner"}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Honest sandbox notice */}
       <div className="border-b border-border bg-muted/40">
@@ -169,17 +229,14 @@ export default function DemoWorkspacePage() {
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button variant="outline" onClick={() => setTab("proposals")}>
-                  {isFr ? "Nouvelle proposition" : "New proposal"}
+                <Button variant="outline" onClick={() => setTab("templates")}>
+                  {isFr ? "Modèles rapides" : "Quick templates"}
                 </Button>
                 <Button
                   onClick={() => {
                     const demoOpen = state.proposals.find((p) => p.token === "demo-vero-2026");
-                    if (demoOpen) {
-                      router.push(`/p/${demoOpen.token}`);
-                    } else {
-                      setTab("proposals");
-                    }
+                    if (demoOpen) router.push(`/p/${demoOpen.token}`);
+                    else setTab("proposals");
                   }}
                 >
                   {isFr ? "Tester vue client" : "Preview client link"}
@@ -188,8 +245,8 @@ export default function DemoWorkspacePage() {
               </div>
             </div>
 
-            {/* 4 Executive KPI Cards */}
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {/* Executive KPI Cards */}
+            <div className={cn("grid gap-4 sm:grid-cols-2", perms.canViewProfit ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
               <Card>
                 <CardContent className="pt-5">
                   <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -203,10 +260,13 @@ export default function DemoWorkspacePage() {
               <Card>
                 <CardContent className="pt-5">
                   <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                    {isFr ? "En attente (TTC)" : "Waiting to Be Paid (TTC)"}
+                    {isFr ? "MRR Abonnements (HT)" : "Retainer MRR (HT)"}
                   </p>
                   <p className="mt-2 font-display text-2xl font-semibold tabular-nums">
-                    {formatCurrency(totals.waitingTtc, state.settings.currency, locale)}
+                    {formatCurrency(retainerSummary.mrrHtCentimes, state.settings.currency, locale)}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                    {retainerSummary.activeCount} {isFr ? "actifs" : "active"}
                   </p>
                 </CardContent>
               </Card>
@@ -220,21 +280,25 @@ export default function DemoWorkspacePage() {
                   </p>
                 </CardContent>
               </Card>
-              <Card className="border-primary bg-primary text-primary-foreground">
-                <CardContent className="pt-5">
-                  <p className="text-[11px] font-medium uppercase tracking-wide opacity-75">
-                    {isFr ? "Bénéfice net (HT)" : "Net Profit (HT)"}
-                  </p>
-                  <p className="mt-2 font-display text-2xl font-semibold tabular-nums">
-                    {formatCurrency(totals.profitHt, state.settings.currency, locale)}
-                  </p>
-                </CardContent>
-              </Card>
+              {perms.canViewProfit && (
+                <Card className="border-primary bg-primary text-primary-foreground">
+                  <CardContent className="pt-5">
+                    <p className="text-[11px] font-medium uppercase tracking-wide opacity-75">
+                      {isFr ? "Bénéfice projets (HT)" : "Project Profit (HT)"}
+                    </p>
+                    <p className="mt-2 font-display text-2xl font-semibold tabular-nums">
+                      {formatCurrency(totals.profitHt, state.settings.currency, locale)}
+                    </p>
+                    <p className="mt-0.5 text-[11px] opacity-80 tabular-nums">
+                      +{formatCurrency(retainerSummary.monthlyProfitHtCentimes, state.settings.currency, locale)} / mo
+                    </p>
+                  </CardContent>
+                </Card>
+              )}
             </div>
 
             {/* Two-column urgent actions */}
             <div className="grid gap-6 lg:grid-cols-2">
-              {/* Open proposals needing follow-up */}
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
                   <CardTitle className="text-base">
@@ -284,7 +348,6 @@ export default function DemoWorkspacePage() {
                 </CardContent>
               </Card>
 
-              {/* Overdue invoices */}
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
                   <CardTitle className="text-base">
@@ -334,12 +397,18 @@ export default function DemoWorkspacePage() {
               </Card>
             </div>
 
-            {/* Active projects health with visual revenue vs costs bar */}
+            {/* Margin health + Activity timeline */}
             <div className="grid gap-6 lg:grid-cols-12">
               <Card className="lg:col-span-7">
                 <CardHeader>
                   <CardTitle className="text-base">
-                    {isFr ? "Santé des marges par projet (HT)" : "Project margin health (HT)"}
+                    {perms.canViewProfit
+                      ? isFr
+                        ? "Santé des marges par projet (HT)"
+                        : "Project margin health (HT)"
+                      : isFr
+                        ? "Projets actifs"
+                        : "Active projects"}
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="divide-y divide-border pt-0">
@@ -356,13 +425,21 @@ export default function DemoWorkspacePage() {
                           <div className="min-w-0">
                             <p className="truncate text-sm font-semibold">{p.title}</p>
                             <p className="text-xs tabular-nums text-muted-foreground">
-                              {isFr ? "Revenu HT" : "Revenue HT"} {formatCurrency(f.revenueHtCentimes, p.currency, locale)} ·{" "}
-                              {isFr ? "Coûts" : "Costs"} {formatCurrency(f.totalCostsHtCentimes, p.currency, locale)} ·{" "}
-                              {isFr ? "Profit" : "Profit"} {formatCurrency(f.netProfitHtCentimes, p.currency, locale)}
+                              {isFr ? "Revenu HT" : "Revenue HT"} {formatCurrency(f.revenueHtCentimes, p.currency, locale)}
+                              {perms.canViewProfit && (
+                                <>
+                                  {" · "}
+                                  {isFr ? "Coûts" : "Costs"} {formatCurrency(f.totalCostsHtCentimes, p.currency, locale)}
+                                  {" · "}
+                                  {isFr ? "Profit" : "Profit"} {formatCurrency(f.netProfitHtCentimes, p.currency, locale)}
+                                </>
+                              )}
                             </p>
                           </div>
                           <div className="flex shrink-0 items-center gap-2.5">
-                            <MarginBadge health={f.health} marginPercent={f.marginPercent} locale={locale} />
+                            {perms.canViewProfit && (
+                              <MarginBadge health={f.health} marginPercent={f.marginPercent} locale={locale} />
+                            )}
                             <Button
                               size="sm"
                               variant="outline"
@@ -375,32 +452,24 @@ export default function DemoWorkspacePage() {
                             </Button>
                           </div>
                         </div>
-                        {/* Pure Minimal B&W Revenue split bar */}
-                        <div className="space-y-1">
-                          <div className="flex h-2 w-full overflow-hidden rounded-full bg-muted">
-                            <div
-                              className="h-full bg-primary transition-all"
-                              style={{ width: `${profitPct}%` }}
-                              title={`Profit ${profitPct}%`}
-                            />
-                            <div
-                              className="h-full bg-muted-foreground/35 transition-all"
-                              style={{ width: `${costPct}%` }}
-                              title={`Costs ${costPct}%`}
-                            />
+                        {perms.canViewProfit && (
+                          <div className="space-y-1">
+                            <div className="flex h-2 w-full overflow-hidden rounded-full bg-muted">
+                              <div className="h-full bg-primary transition-all" style={{ width: `${profitPct}%` }} />
+                              <div className="h-full bg-muted-foreground/35 transition-all" style={{ width: `${costPct}%` }} />
+                            </div>
+                            <div className="flex justify-between text-[10px] tabular-nums text-muted-foreground">
+                              <span>{isFr ? `Bénéfice ${profitPct}%` : `Profit ${profitPct}%`}</span>
+                              <span>{isFr ? `Coûts ${costPct}%` : `Costs ${costPct}%`}</span>
+                            </div>
                           </div>
-                          <div className="flex justify-between text-[10px] text-muted-foreground tabular-nums">
-                            <span>{isFr ? `Bénéfice ${profitPct}%` : `Profit ${profitPct}%`}</span>
-                            <span>{isFr ? `Coûts ${costPct}%` : `Costs ${costPct}%`}</span>
-                          </div>
-                        </div>
+                        )}
                       </div>
                     );
                   })}
                 </CardContent>
               </Card>
 
-              {/* Recent Activity Feed */}
               <Card className="lg:col-span-5">
                 <CardHeader>
                   <CardTitle className="text-base">
@@ -422,17 +491,66 @@ export default function DemoWorkspacePage() {
           </div>
         )}
 
-        {tab === "proposals" && <DemoProposalsTab state={state} locale={locale} />}
+        {tab === "proposals" && (
+          <DemoProposalsTab
+            key={templateKey}
+            state={state}
+            locale={locale}
+            initialTemplate={pendingTemplate}
+            onClearTemplate={() => setPendingTemplate(null)}
+            canEdit={perms.canEditProposals}
+          />
+        )}
+        {tab === "templates" && (
+          <DemoTemplatesTab
+            state={state}
+            locale={locale}
+            onUseTemplate={handleUseTemplate}
+            canEdit={perms.canEditProposals}
+          />
+        )}
         {tab === "projects" && (
           <DemoProjectsTab
             state={state}
             locale={locale}
             selectedProjectId={selectedProjectId}
             onSelectProject={setSelectedProjectId}
+            canViewProfit={perms.canViewProfit}
+          />
+        )}
+        {tab === "retainers" && (
+          <DemoRetainersTab
+            state={state}
+            locale={locale}
+            canViewProfit={perms.canViewProfit}
+            canManage={perms.canManageRetainers}
           />
         )}
         {tab === "clients" && <DemoClientsTab state={state} locale={locale} />}
-        {tab === "settings" && <DemoSettingsTab state={state} locale={locale} />}
+        {tab === "team" && (
+          <DemoTeamTab state={state} locale={locale} canManageTeam={perms.canManageTeam} />
+        )}
+        {tab === "settings" &&
+          (perms.canManageSettings ? (
+            <DemoSettingsTab state={state} locale={locale} />
+          ) : (
+            <Card className="mx-auto max-w-lg py-10 text-center">
+              <CardContent className="space-y-3">
+                <Lock className="mx-auto size-8 text-muted-foreground" />
+                <p className="font-semibold">
+                  {isFr ? "Réglages réservés au propriétaire" : "Settings restricted to Owner"}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {isFr
+                    ? "Vous prévisualisez actuellement l'espace avec un rôle limité."
+                    : "You are currently previewing the workspace with a restricted role."}
+                </p>
+                <Button variant="outline" onClick={() => setActiveRole("owner")}>
+                  {isFr ? "Revenir Propriétaire" : "Switch back to Owner"}
+                </Button>
+              </CardContent>
+            </Card>
+          ))}
       </main>
     </div>
   );

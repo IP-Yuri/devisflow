@@ -55,11 +55,13 @@ export function DemoProjectsTab({
   locale,
   selectedProjectId,
   onSelectProject,
+  canViewProfit = true,
 }: {
   state: WorkspaceState;
   locale: Locale;
   selectedProjectId: string | null;
   onSelectProject: (id: string | null) => void;
+  canViewProfit?: boolean;
 }) {
   const isFr = locale === "fr";
   const [statusFilter, setStatusFilter] = useState<"all" | Project["status"]>("all");
@@ -72,6 +74,7 @@ export function DemoProjectsTab({
         state={state}
         locale={locale}
         onBack={() => onSelectProject(null)}
+        canViewProfit={canViewProfit}
       />
     );
   }
@@ -153,42 +156,48 @@ export function DemoProjectsTab({
                   <p className="text-xs text-muted-foreground">{client?.companyName ?? "—"}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={project.status}
-            aria-label="Project status"
-            onChange={(e) => {
-              setProjectStatus(project.id, e.target.value as Project["status"]);
-              toast.success(isFr ? "Statut mis à jour." : "Project status updated.");
-            }}
-            className="h-8 rounded-sm border border-border bg-card px-2.5 text-xs font-medium"
-          >
-            <option value="active">{isFr ? "Actif" : "Active"}</option>
-            <option value="completed">{isFr ? "Terminé" : "Completed"}</option>
-            <option value="paused">{isFr ? "En pause" : "Paused"}</option>
-          </select>
-          <MarginBadge health={fin.health} marginPercent={fin.marginPercent} locale={locale} />
-        </div>
+                  <span className="rounded-sm border border-border px-1.5 py-0.5 text-[10px] font-semibold uppercase text-muted-foreground">
+                    {project.status === "active"
+                      ? isFr
+                        ? "Actif"
+                        : "Active"
+                      : project.status === "completed"
+                        ? isFr
+                          ? "Terminé"
+                          : "Completed"
+                        : isFr
+                          ? "En pause"
+                          : "Paused"}
+                  </span>
+                  {canViewProfit && (
+                    <MarginBadge health={fin.health} marginPercent={fin.marginPercent} locale={locale} />
+                  )}
+                </div>
               </div>
 
-              <div className="mt-5 grid w-full grid-cols-3 gap-2 border-y border-border/70 py-3 text-xs">
+              <div className={cn("mt-5 grid w-full gap-2 border-y border-border/70 py-3 text-xs", canViewProfit ? "grid-cols-3" : "grid-cols-1")}>
                 <div>
                   <p className="text-[10px] uppercase text-muted-foreground">{isFr ? "Revenu HT" : "Revenue HT"}</p>
                   <p className="mt-0.5 font-semibold tabular-nums">
                     {formatCurrency(fin.revenueHtCentimes, project.currency, locale)}
                   </p>
                 </div>
-                <div>
-                  <p className="text-[10px] uppercase text-muted-foreground">{isFr ? "Coûts" : "Costs"}</p>
-                  <p className="mt-0.5 font-semibold tabular-nums">
-                    {formatCurrency(fin.totalCostsHtCentimes, project.currency, locale)}
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="text-[10px] uppercase text-muted-foreground">{isFr ? "Bénéfice HT" : "Profit HT"}</p>
-                  <p className="mt-0.5 font-semibold tabular-nums">
-                    {formatCurrency(fin.netProfitHtCentimes, project.currency, locale)}
-                  </p>
-                </div>
+                {canViewProfit && (
+                  <>
+                    <div>
+                      <p className="text-[10px] uppercase text-muted-foreground">{isFr ? "Coûts" : "Costs"}</p>
+                      <p className="mt-0.5 font-semibold tabular-nums">
+                        {formatCurrency(fin.totalCostsHtCentimes, project.currency, locale)}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-[10px] uppercase text-muted-foreground">{isFr ? "Bénéfice HT" : "Profit HT"}</p>
+                      <p className="mt-0.5 font-semibold tabular-nums">
+                        {formatCurrency(fin.netProfitHtCentimes, project.currency, locale)}
+                      </p>
+                    </div>
+                  </>
+                )}
               </div>
 
               <div className="mt-4 w-full space-y-1.5">
@@ -223,11 +232,13 @@ function ProjectDetailView({
   state,
   locale,
   onBack,
+  canViewProfit = true,
 }: {
   project: Project;
   state: WorkspaceState;
   locale: Locale;
   onBack: () => void;
+  canViewProfit?: boolean;
 }) {
   const isFr = locale === "fr";
   const client = state.clients.find((c) => c.id === project.clientId);
@@ -370,7 +381,9 @@ function ProjectDetailView({
             <option value="completed">{isFr ? "Terminé" : "Completed"}</option>
             <option value="paused">{isFr ? "En pause" : "Paused"}</option>
           </select>
-          <MarginBadge health={fin.health} marginPercent={fin.marginPercent} locale={locale} />
+          {canViewProfit && (
+            <MarginBadge health={fin.health} marginPercent={fin.marginPercent} locale={locale} />
+          )}
         </div>
       </div>
 
@@ -406,32 +419,36 @@ function ProjectDetailView({
             </p>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="pt-5">
-            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-              {isFr ? "Coûts engagés HT" : "Total Costs HT"}
-            </p>
-            <p className="mt-1 font-display text-2xl font-semibold tabular-nums">
-              {formatCurrency(fin.totalCostsHtCentimes, project.currency, locale)}
-            </p>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
-              {project.costs.length} {isFr ? "dépenses" : "items"}
-            </p>
-          </CardContent>
-        </Card>
-        <Card className="border-primary bg-primary text-primary-foreground">
-          <CardContent className="pt-5">
-            <p className="text-[11px] font-medium uppercase tracking-wide opacity-75">
-              {isFr ? "Bénéfice net HT" : "Net Profit HT"}
-            </p>
-            <p className="mt-1 font-display text-2xl font-semibold tabular-nums">
-              {formatCurrency(fin.netProfitHtCentimes, project.currency, locale)}
-            </p>
-            <p className="mt-0.5 text-[11px] opacity-80">
-              {isFr ? "Marge calculée sur HT (hors TVA)" : "Calculated on HT (excl. TVA)"}
-            </p>
-          </CardContent>
-        </Card>
+        {canViewProfit && (
+          <>
+            <Card>
+              <CardContent className="pt-5">
+                <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                  {isFr ? "Coûts engagés HT" : "Total Costs HT"}
+                </p>
+                <p className="mt-1 font-display text-2xl font-semibold tabular-nums">
+                  {formatCurrency(fin.totalCostsHtCentimes, project.currency, locale)}
+                </p>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                  {project.costs.length} {isFr ? "dépenses" : "items"}
+                </p>
+              </CardContent>
+            </Card>
+            <Card className="border-primary bg-primary text-primary-foreground">
+              <CardContent className="pt-5">
+                <p className="text-[11px] font-medium uppercase tracking-wide opacity-75">
+                  {isFr ? "Bénéfice net HT" : "Net Profit HT"}
+                </p>
+                <p className="mt-1 font-display text-2xl font-semibold tabular-nums">
+                  {formatCurrency(fin.netProfitHtCentimes, project.currency, locale)}
+                </p>
+                <p className="mt-0.5 text-[11px] opacity-80">
+                  {isFr ? "Marge calculée sur HT (hors TVA)" : "Calculated on HT (excl. TVA)"}
+                </p>
+              </CardContent>
+            </Card>
+          </>
+        )}
       </div>
 
       {/* Sub-navigation */}

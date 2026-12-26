@@ -1,5 +1,12 @@
 import type { WorkspaceState } from "@/lib/types";
 import { computeTaxBreakdown, splitMilestones } from "@/lib/finance";
+import {
+  createDefaultAlertPreferences,
+  createDefaultAlerts,
+  createDefaultRetainers,
+  createDefaultTeam,
+  createDefaultTemplates,
+} from "@/lib/upgrades-seed";
 
 export const DEMO_TODAY = "2026-12-19";
 
@@ -359,5 +366,11 @@ export function createInitialWorkspaceState(): WorkspaceState {
         createdAt: "2026-11-26T16:40:00Z",
       },
     ],
+    templates: createDefaultTemplates(),
+    retainers: createDefaultRetainers(),
+    alerts: createDefaultAlerts(),
+    alertPreferences: createDefaultAlertPreferences(),
+    team: createDefaultTeam(),
+    activeRole: "owner",
   };
 }
