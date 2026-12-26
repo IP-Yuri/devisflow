@@ -7,6 +7,9 @@ import {
   ArrowUpRight,
   Building2,
   CalendarClock,
+  CheckCircle2,
+  Circle,
+  Database,
   Eye,
   FileText,
   FolderKanban,
@@ -36,7 +39,7 @@ import {
 } from "@/lib/finance";
 import { computeRetainerSummary, getRolePermissions } from "@/lib/upgrades";
 import { DEMO_TODAY } from "@/lib/demo-data";
-import { resetDemoWorkspace, setActiveRole, useWorkspace } from "@/lib/workspace-store";
+import { loadSampleWorkspace, resetDemoWorkspace, setActiveRole, useWorkspace } from "@/lib/workspace-store";
 import type { ServiceTemplate } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -136,13 +139,13 @@ export default function DemoWorkspacePage() {
                 resetDemoWorkspace();
                 setSelectedProjectId(null);
                 setPendingTemplate(null);
-                toast.success(isFr ? "Données de démo réinitialisées." : "Demo data reset.");
+                toast.success(isFr ? "Espace réinitialisé (vide)." : "Workspace cleared to blank state.");
               }}
               className="gap-1.5"
-              title="Reset demo data"
+              title={isFr ? "Tout vider" : "Clear all data"}
             >
               <RotateCcw className="size-3.5" />
-              <span className="hidden sm:inline">{isFr ? "Réinit." : "Reset"}</span>
+              <span className="hidden sm:inline">{isFr ? "Vider" : "Clear"}</span>
             </Button>
           </div>
         </div>
@@ -202,17 +205,40 @@ export default function DemoWorkspacePage() {
         </div>
       )}
 
-      {/* Honest sandbox notice */}
+      {/* Honest sandbox notice + 1-click sample loader */}
       <div className="border-b border-border bg-muted/40">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs text-muted-foreground sm:px-6">
           <span>
-            {isFr
-              ? "Aperçu interactif local (données fictives enregistrées dans ce navigateur — aucune donnée réelle)."
-              : "Interactive local preview (made-up demo data stored in this browser — no real customer data)."}
+            {state.clients.length === 0 && state.proposals.length === 0 && state.projects.length === 0
+              ? isFr
+                ? "Espace vierge — prêt pour un premier utilisateur (stocké localement dans ce navigateur)."
+                : "Blank first-time workspace — stored locally in this browser."
+              : isFr
+                ? "Données locales enregistrées dans ce navigateur (cliquez « Vider » pour revenir à zéro)."
+                : "Local browser workspace (click Clear anytime to return to a blank state)."}
           </span>
-          <Link href="/signup" className="font-medium text-foreground underline underline-offset-4">
-            {isFr ? "Créer un vrai compte" : "Connect real account"}
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            {state.clients.length === 0 && state.proposals.length === 0 && state.projects.length === 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  loadSampleWorkspace();
+                  toast.success(
+                    isFr
+                      ? "Données d'exemple chargées pour la démo !"
+                      : "Sample data loaded for your walkthrough!"
+                  );
+                }}
+                className="inline-flex items-center gap-1 font-semibold text-foreground underline underline-offset-4"
+              >
+                <Database className="size-3" />
+                {isFr ? "Charger un exemple" : "Load sample data"}
+              </button>
+            )}
+            <Link href="/signup" className="font-medium text-foreground underline underline-offset-4">
+              {isFr ? "Créer un vrai compte" : "Connect real account"}
+            </Link>
+          </div>
         </div>
       </div>
 
@@ -229,21 +255,99 @@ export default function DemoWorkspacePage() {
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button variant="outline" onClick={() => setTab("templates")}>
-                  {isFr ? "Modèles rapides" : "Quick templates"}
+                <Button variant="outline" onClick={() => setTab("clients")}>
+                  {isFr ? "Ajouter un client" : "Add first client"}
                 </Button>
                 <Button
                   onClick={() => {
-                    const demoOpen = state.proposals.find((p) => p.token === "demo-vero-2026");
-                    if (demoOpen) router.push(`/p/${demoOpen.token}`);
+                    const firstOpen = openProposals[0] ?? state.proposals[0];
+                    if (firstOpen) router.push(`/p/${firstOpen.token}`);
                     else setTab("proposals");
                   }}
                 >
-                  {isFr ? "Tester vue client" : "Preview client link"}
+                  {openProposals.length > 0 || state.proposals.length > 0
+                    ? isFr
+                      ? "Tester vue client"
+                      : "Preview client link"
+                    : isFr
+                      ? "Créer un devis"
+                      : "New proposal"}
                   <ArrowUpRight className="size-4" />
                 </Button>
               </div>
             </div>
+
+            {/* First-time user onboarding checklist (auto-hides once studio has a project) */}
+            {state.projects.length === 0 && (
+              <Card className="border-foreground/20 bg-card">
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-base">
+                    {isFr
+                      ? "Bienvenue sur DevisFlow — démarrez en 3 étapes"
+                      : "Welcome to DevisFlow — get started in 3 quick steps"}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="grid gap-3 pt-0 md:grid-cols-3">
+                  {[
+                    {
+                      done: state.settings.studioName !== "My Studio" || Boolean(state.settings.ice),
+                      title: isFr ? "1. Configurez votre studio" : "1. Set up your studio",
+                      desc: isFr
+                        ? "Nom, devise (MAD/EUR/USD), TVA 20 % et mentions légales."
+                        : "Studio name, currency (MAD/EUR/USD), TVA 20% & legal details.",
+                      action: isFr ? "Ouvrir Réglages" : "Open Settings",
+                      target: "settings" as TabKey,
+                    },
+                    {
+                      done: state.clients.length > 0,
+                      title: isFr ? "2. Ajoutez votre premier client" : "2. Add your first client",
+                      desc: isFr
+                        ? "Nom d'entreprise, contact, langue préférée et ICE optionnel."
+                        : "Company name, contact, preferred language & optional ICE.",
+                      action: isFr ? "Ajouter un client" : "Add client",
+                      target: "clients" as TabKey,
+                    },
+                    {
+                      done: state.proposals.length > 0,
+                      title: isFr ? "3. Créez votre premier devis" : "3. Send your first proposal",
+                      desc: isFr
+                        ? "3 options ou devis fixe avec lien privé et PDF Bon pour accord."
+                        : "3 tiers or fixed quote with private link & Bon pour accord PDF.",
+                      action: isFr ? "Créer un devis" : "Create proposal",
+                      target: "proposals" as TabKey,
+                    },
+                  ].map((step) => (
+                    <div
+                      key={step.title}
+                      className={cn(
+                        "flex flex-col justify-between gap-3 rounded-sm border p-4",
+                        step.done ? "border-emerald-200 bg-emerald-50/40" : "border-border bg-muted/20"
+                      )}
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2 text-sm font-semibold">
+                          {step.done ? (
+                            <CheckCircle2 className="size-4 shrink-0 text-emerald-700" />
+                          ) : (
+                            <Circle className="size-4 shrink-0 text-muted-foreground" />
+                          )}
+                          <span>{step.title}</span>
+                        </div>
+                        <p className="text-xs leading-relaxed text-muted-foreground">{step.desc}</p>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant={step.done ? "outline" : "default"}
+                        onClick={() => setTab(step.target)}
+                        className="w-fit"
+                      >
+                        {step.action}
+                      </Button>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            )}
 
             {/* Executive KPI Cards */}
             <div className={cn("grid gap-4 sm:grid-cols-2", perms.canViewProfit ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
@@ -315,7 +419,13 @@ export default function DemoWorkspacePage() {
                 <CardContent className="divide-y divide-border pt-0">
                   {openProposals.length === 0 ? (
                     <p className="py-6 text-sm text-muted-foreground">
-                      {isFr ? "Toutes vos propositions sont traitées !" : "All proposals are handled!"}
+                      {state.proposals.length === 0
+                        ? isFr
+                          ? "Aucun devis pour l'instant — créez votre première proposition."
+                          : "No proposals yet — create your first quote to track views here."
+                        : isFr
+                          ? "Toutes vos propositions sont traitées !"
+                          : "All proposals are handled!"}
                     </p>
                   ) : (
                     openProposals.map((p) => {
@@ -412,7 +522,13 @@ export default function DemoWorkspacePage() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="divide-y divide-border pt-0">
-                  {state.projects.map((p) => {
+                  {state.projects.length === 0 ? (
+                    <p className="py-6 text-sm text-muted-foreground">
+                      {isFr
+                        ? "Aucun projet actif — approuvez une proposition pour créer votre premier projet."
+                        : "No active projects yet — approve a proposal to create your first live project."}
+                    </p>
+                  ) : state.projects.map((p) => {
                     const f = computeProjectFinancials(p, thresholds, DEMO_TODAY);
                     const costPct =
                       f.revenueHtCentimes > 0
@@ -477,7 +593,13 @@ export default function DemoWorkspacePage() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="divide-y divide-border pt-0">
-                  {state.activity.slice(0, 6).map((item) => (
+                  {state.activity.length === 0 ? (
+                    <p className="py-6 text-sm text-muted-foreground">
+                      {isFr
+                        ? "Aucune activité pour l'instant."
+                        : "No activity yet — updates will appear here as you use DevisFlow."}
+                    </p>
+                  ) : state.activity.slice(0, 6).map((item) => (
                     <div key={item.id} className="py-3 text-xs leading-relaxed">
                       <p className="text-foreground">{isFr ? item.textFr : item.textEn}</p>
                       <p className="mt-0.5 tabular-nums text-[10px] text-muted-foreground">

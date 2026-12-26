@@ -8,9 +8,65 @@ import {
   createDefaultTemplates,
 } from "@/lib/upgrades-seed";
 
-export const DEMO_TODAY = "2026-12-19";
+export const DEMO_TODAY = "2026-12-26";
 
-export function createInitialWorkspaceState(): WorkspaceState {
+/**
+ * Clean blank workspace shown to every first-time user.
+ * Zero fake clients, proposals, projects, retainers, alerts, or costs.
+ */
+export function createEmptyWorkspaceState(): WorkspaceState {
+  return {
+    settings: {
+      studioName: "My Studio",
+      email: "",
+      phone: "",
+      address: "",
+      ice: "",
+      ifNumber: "",
+      rc: "",
+      patente: "",
+      currency: "MAD",
+      defaultLocale: "en",
+      tvaRatePercent: 20,
+      greenMarginThreshold: 40,
+      amberMarginThreshold: 20,
+      defaultSplit: [40, 30, 30],
+      invoicePrefix: "FAC",
+      bankInstructions: "",
+    },
+    clients: [],
+    proposals: [],
+    projects: [],
+    activity: [],
+    templates: [],
+    retainers: [],
+    alerts: [],
+    alertPreferences: {
+      notifyOnView: true,
+      notifyOnApproval: true,
+      notifyOnRevision: true,
+      notifyOnRetainer: true,
+      digestEmail: "",
+    },
+    team: [
+      {
+        id: "tm-owner",
+        name: "Studio Owner",
+        email: "owner@yourstudio.example",
+        role: "owner",
+        status: "active",
+        addedAt: DEMO_TODAY,
+      },
+    ],
+    activeRole: "owner",
+  };
+}
+
+/**
+ * Optional realistic sample dataset loaded only when the user clicks "Load sample data"
+ * to demonstrate results during a workshop or client walkthrough.
+ */
+export function createSampleWorkspaceState(): WorkspaceState {
   const nouraSplits = splitMilestones(3_000_000, 20, [
     { label: "Acompte / Deposit (40%)", percentage: 40, dueDate: "2026-11-28" },
     { label: "Intermédiaire / Midpoint (30%)", percentage: 30, dueDate: "2026-12-10" },
@@ -374,3 +430,5 @@ export function createInitialWorkspaceState(): WorkspaceState {
     activeRole: "owner",
   };
 }
+
+export const createInitialWorkspaceState = createEmptyWorkspaceState;

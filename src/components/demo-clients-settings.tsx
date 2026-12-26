@@ -173,6 +173,23 @@ export function DemoClientsTab({ state, locale }: { state: WorkspaceState; local
         </Card>
       )}
 
+      {state.clients.length === 0 ? (
+        <div className="flex flex-col items-center rounded-sm border border-dashed border-border px-6 py-14 text-center">
+          <Building2 className="size-8 text-muted-foreground" />
+          <p className="mt-3 font-medium">{isFr ? "Aucun client pour l'instant" : "No clients yet"}</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {isFr
+              ? "Ajoutez votre premier client pour créer des propositions et factures B2B."
+              : "Add your first client to start sending proposals and B2B invoices."}
+          </p>
+          {!formOpen && (
+            <Button className="mt-4" onClick={() => { resetForm(); setFormOpen(true); }}>
+              <Plus className="size-4" />
+              {isFr ? "Ajouter un client" : "Add first client"}
+            </Button>
+          )}
+        </div>
+      ) : (
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {state.clients.map((c) => {
           const projects = state.projects.filter((p) => p.clientId === c.id);
@@ -293,6 +310,7 @@ export function DemoClientsTab({ state, locale }: { state: WorkspaceState; local
           );
         })}
       </div>
+      )}
     </div>
   );
 }

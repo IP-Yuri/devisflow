@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { createInitialWorkspaceState } from "@/lib/demo-data";
+import { createEmptyWorkspaceState, createSampleWorkspaceState } from "@/lib/demo-data";
 import { computeTaxBreakdown, splitMilestones } from "@/lib/finance";
 import type {
   AlertItem,
@@ -20,17 +20,10 @@ import type {
   TeamRole,
   WorkspaceState,
 } from "@/lib/types";
-import {
-  createDefaultAlertPreferences,
-  createDefaultAlerts,
-  createDefaultRetainers,
-  createDefaultTeam,
-  createDefaultTemplates,
-} from "@/lib/upgrades-seed";
 
-const STORAGE_KEY = "devisflow_demo_workspace_v1";
+const STORAGE_KEY = "devisflow_workspace_v2";
 const listeners = new Set<() => void>();
-const FALLBACK_STATE: WorkspaceState = createInitialWorkspaceState();
+const FALLBACK_STATE: WorkspaceState = createEmptyWorkspaceState();
 let cachedRaw: string | null = null;
 let cachedParsed: WorkspaceState = FALLBACK_STATE;
 
@@ -69,11 +62,11 @@ function getSnapshot(): WorkspaceState {
     const parsed: WorkspaceState = {
       ...(FALLBACK_STATE),
       ...rawParsed,
-      templates: rawParsed.templates ?? createDefaultTemplates(),
-      retainers: rawParsed.retainers ?? createDefaultRetainers(),
-      alerts: rawParsed.alerts ?? createDefaultAlerts(),
-      alertPreferences: rawParsed.alertPreferences ?? createDefaultAlertPreferences(),
-      team: rawParsed.team ?? createDefaultTeam(),
+      templates: rawParsed.templates ?? [],
+      retainers: rawParsed.retainers ?? [],
+      alerts: rawParsed.alerts ?? [],
+      alertPreferences: rawParsed.alertPreferences ?? FALLBACK_STATE.alertPreferences,
+      team: rawParsed.team ?? FALLBACK_STATE.team,
       activeRole: rawParsed.activeRole ?? "owner",
     };
     cachedRaw = raw;
@@ -105,7 +98,11 @@ export function useWorkspace() {
 }
 
 export function resetDemoWorkspace() {
-  writeState(createInitialWorkspaceState());
+  writeState(createEmptyWorkspaceState());
+}
+
+export function loadSampleWorkspace() {
+  writeState(createSampleWorkspaceState());
 }
 
 export function updateStudioSettings(patch: Partial<StudioSettings>) {

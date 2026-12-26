@@ -191,6 +191,17 @@ export function DemoRetainersTab({
         </Card>
       )}
 
+      {state.retainers.length === 0 ? (
+        <div className="flex flex-col items-center rounded-sm border border-dashed border-border px-6 py-14 text-center">
+          <CalendarClock className="size-8 text-muted-foreground" />
+          <p className="mt-3 font-medium">{isFr ? "Aucun abonnement mensuel" : "No monthly retainers yet"}</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {isFr
+              ? "Ajoutez un contrat récurrent (marketing, SEO, maintenance) pour suivre votre MRR."
+              : "Add a recurring monthly agreement to track MRR, invoices, and real profit."}
+          </p>
+        </div>
+      ) : (
       <div className="space-y-4">
         {state.retainers.map((ret) => {
           const client = state.clients.find((c) => c.id === ret.clientId);
@@ -330,6 +341,7 @@ export function DemoRetainersTab({
           );
         })}
       </div>
+      )}
     </div>
   );
 }

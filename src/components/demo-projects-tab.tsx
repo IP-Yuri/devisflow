@@ -123,8 +123,14 @@ export function DemoProjectsTab({
       </div>
 
       {visibleProjects.length === 0 ? (
-        <div className="rounded-sm border border-dashed border-border px-6 py-12 text-center text-sm text-muted-foreground">
-          {isFr ? "Aucun projet dans ce filtre pour l'instant." : "No projects match this filter yet."}
+        <div className="rounded-sm border border-dashed border-border px-6 py-14 text-center text-sm text-muted-foreground">
+          {state.projects.length === 0
+            ? isFr
+              ? "Aucun projet pour l'instant — créez et approuvez un devis pour lancer votre premier projet."
+              : "No projects yet — create and approve a proposal to launch your first live project."
+            : isFr
+              ? "Aucun projet dans ce filtre pour l'instant."
+              : "No projects match this filter yet."}
         </div>
       ) : (
       <div className="grid gap-4 md:grid-cols-2">

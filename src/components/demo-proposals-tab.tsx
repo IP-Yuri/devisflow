@@ -266,6 +266,11 @@ export function DemoProposalsTab({
                     onChange={(e) => setClientId(e.target.value)}
                     className="h-9 w-full rounded-sm border border-input bg-background px-3 text-sm"
                   >
+                    {state.clients.length === 0 && (
+                      <option value="">
+                        {isFr ? "Ajoutez d'abord un client..." : "Add a client first..."}
+                      </option>
+                    )}
                     {state.clients.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.companyName}
