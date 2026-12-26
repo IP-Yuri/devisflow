@@ -14,18 +14,63 @@ export default function PublicInvoiceClient({ params }: { params: Promise<{ toke
   const { token } = use(params);
   const state = useWorkspace();
 
-  let foundProject = null;
-  let foundMilestone = null;
+  let clientId: string | null = null;
+  let title = "";
+  let currency: "MAD" | "EUR" | "USD" = state.settings.currency;
+  let tvaRatePercent = state.settings.tvaRatePercent;
+  let lineLabel = "";
+  let metaRight = "";
+  let invoiceNumber = "";
+  let dueDate = "";
+  let amountHtCentimes = 0;
+  let tvaCentimes = 0;
+  let amountTtcCentimes = 0;
+  let status: "upcoming" | "sent" | "paid" = "sent";
+  let found = false;
+
   for (const project of state.projects) {
     const m = project.milestones.find((x) => x.token === token);
     if (m) {
-      foundProject = project;
-      foundMilestone = m;
+      found = true;
+      clientId = project.clientId;
+      title = project.title;
+      currency = project.currency;
+      tvaRatePercent = project.tvaRatePercent;
+      lineLabel = m.label;
+      metaRight = `${m.percentage}%`;
+      invoiceNumber = m.invoiceNumber;
+      dueDate = m.dueDate;
+      amountHtCentimes = m.amountHtCentimes;
+      tvaCentimes = m.tvaCentimes;
+      amountTtcCentimes = m.amountTtcCentimes;
+      status = m.status;
       break;
     }
   }
 
-  if (!foundProject || !foundMilestone) {
+  if (!found) {
+    for (const ret of state.retainers) {
+      const inv = ret.invoices.find((x) => x.token === token);
+      if (inv) {
+        found = true;
+        clientId = ret.clientId;
+        title = ret.title;
+        currency = ret.currency;
+        tvaRatePercent = ret.tvaRatePercent;
+        lineLabel = inv.monthLabel;
+        metaRight = inv.monthLabel;
+        invoiceNumber = inv.invoiceNumber;
+        dueDate = inv.dueDate;
+        amountHtCentimes = inv.amountHtCentimes;
+        tvaCentimes = inv.tvaCentimes;
+        amountTtcCentimes = inv.amountTtcCentimes;
+        status = inv.status;
+        break;
+      }
+    }
+  }
+
+  if (!found) {
     return (
       <main className="mx-auto flex min-h-screen max-w-xl flex-col items-center justify-center px-6 text-center">
         <h1 className="font-display text-2xl font-semibold">Invoice not found</h1>
@@ -39,10 +84,10 @@ export default function PublicInvoiceClient({ params }: { params: Promise<{ toke
     );
   }
 
-  const client = state.clients.find((c) => c.id === foundProject.clientId);
+  const client = state.clients.find((c) => c.id === clientId);
   const locale = client?.preferredLocale ?? state.settings.defaultLocale;
   const isFr = locale === "fr";
-  const effStatus = effectiveMilestoneStatus(foundMilestone, DEMO_TODAY);
+  const effStatus = effectiveMilestoneStatus({ status, dueDate }, DEMO_TODAY);
 
   return (
     <div className="min-h-screen bg-muted/30 py-6 sm:py-10">
@@ -92,12 +137,12 @@ export default function PublicInvoiceClient({ params }: { params: Promise<{ toke
             <p className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
               {isFr ? "Facture" : "Invoice"}
             </p>
-            <p className="font-mono text-xl font-semibold">{foundMilestone.invoiceNumber}</p>
+            <p className="font-mono text-xl font-semibold">{invoiceNumber}</p>
             <div>
               <MilestoneStatusBadge status={effStatus} locale={locale} />
             </div>
             <p className="text-xs text-muted-foreground">
-              {isFr ? "Échéance :" : "Due date:"} {foundMilestone.dueDate}
+              {isFr ? "Échéance :" : "Due date:"} {dueDate}
             </p>
           </div>
         </header>
@@ -126,9 +171,9 @@ export default function PublicInvoiceClient({ params }: { params: Promise<{ toke
             <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
               {isFr ? "Projet" : "Project"}
             </p>
-            <p className="mt-1 font-semibold">{foundProject.title}</p>
+            <p className="mt-1 font-semibold">{title}</p>
             <p className="text-xs text-muted-foreground">
-              {isFr ? "Échéance" : "Milestone"}: {foundMilestone.percentage}%
+              {isFr ? "Période / Part" : "Period / Share"}: {metaRight}
             </p>
           </div>
         </section>
@@ -144,11 +189,11 @@ export default function PublicInvoiceClient({ params }: { params: Promise<{ toke
             <tbody className="divide-y divide-border">
               <tr>
                 <td className="py-4">
-                  <p className="font-medium">{foundMilestone.label}</p>
-                  <p className="text-xs text-muted-foreground">{foundProject.title}</p>
+                  <p className="font-medium">{lineLabel}</p>
+                  <p className="text-xs text-muted-foreground">{title}</p>
                 </td>
                 <td className="py-4 text-right font-medium tabular-nums">
-                  {formatCurrency(foundMilestone.amountHtCentimes, foundProject.currency, locale)}
+                  {formatCurrency(amountHtCentimes, currency, locale)}
                 </td>
               </tr>
             </tbody>
@@ -158,15 +203,15 @@ export default function PublicInvoiceClient({ params }: { params: Promise<{ toke
             <div className="w-full max-w-xs space-y-2 text-sm tabular-nums">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">{isFr ? "Total HT" : "Subtotal HT"}</span>
-                <span>{formatCurrency(foundMilestone.amountHtCentimes, foundProject.currency, locale)}</span>
+                <span>{formatCurrency(amountHtCentimes, currency, locale)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted-foreground">TVA ({foundProject.tvaRatePercent}%)</span>
-                <span>{formatCurrency(foundMilestone.tvaCentimes, foundProject.currency, locale)}</span>
+                <span className="text-muted-foreground">TVA ({tvaRatePercent}%)</span>
+                <span>{formatCurrency(tvaCentimes, currency, locale)}</span>
               </div>
               <div className="flex justify-between border-t border-foreground pt-2 text-base font-semibold">
                 <span>Total TTC</span>
-                <span>{formatCurrency(foundMilestone.amountTtcCentimes, foundProject.currency, locale)}</span>
+                <span>{formatCurrency(amountTtcCentimes, currency, locale)}</span>
               </div>
             </div>
           </div>

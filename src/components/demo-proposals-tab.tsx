@@ -401,8 +401,9 @@ export function DemoProposalsTab({
                           </Label>
                           <Input
                             type="number"
+                            inputMode="decimal"
                             min={0}
-                            step="100"
+                            step="0.01"
                             value={tier.priceHt}
                             onChange={(e) => {
                               const next = [...tiers];

@@ -163,17 +163,17 @@ export function DemoTemplatesTab({
                 {mode === "tiered" && (
                   <div className="space-y-1">
                     <Label>{isFr ? `Essentiel HT (${state.settings.currency})` : `Essential HT (${state.settings.currency})`}</Label>
-                    <Input type="number" min={0} step="500" value={priceEss} onChange={(e) => setPriceEss(e.target.value)} />
+                    <Input type="number" inputMode="decimal" min={0} step="0.01" value={priceEss} onChange={(e) => setPriceEss(e.target.value)} />
                   </div>
                 )}
                 <div className="space-y-1">
                   <Label>{isFr ? `Standard / Fixe HT (${state.settings.currency})` : `Standard / Fixed HT (${state.settings.currency})`}</Label>
-                  <Input type="number" min={0} step="500" value={priceStd} onChange={(e) => setPriceStd(e.target.value)} />
+                  <Input type="number" inputMode="decimal" min={0} step="0.01" value={priceStd} onChange={(e) => setPriceStd(e.target.value)} />
                 </div>
                 {mode === "tiered" && (
                   <div className="space-y-1">
                     <Label>{isFr ? `Premium HT (${state.settings.currency})` : `Premium HT (${state.settings.currency})`}</Label>
-                    <Input type="number" min={0} step="500" value={pricePro} onChange={(e) => setPricePro(e.target.value)} />
+                    <Input type="number" inputMode="decimal" min={0} step="0.01" value={pricePro} onChange={(e) => setPricePro(e.target.value)} />
                   </div>
                 )}
               </div>

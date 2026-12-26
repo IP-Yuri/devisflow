@@ -592,8 +592,9 @@ function ProjectDetailView({
                     <Label>{isFr ? `Montant HT (${project.currency})` : `Amount HT (${project.currency})`}</Label>
                     <Input
                       type="number"
-                      min={1}
-                      step="100"
+                      inputMode="decimal"
+                      min={0.01}
+                      step="0.01"
                       value={costAmt}
                       onChange={(e) => setCostAmt(e.target.value)}
                       placeholder="3500"
@@ -679,8 +680,9 @@ function ProjectDetailView({
                     <Label>{isFr ? `Prix facturé HT (${project.currency})` : `Extra price HT (${project.currency})`}</Label>
                     <Input
                       type="number"
-                      min={1}
-                      step="100"
+                      inputMode="decimal"
+                      min={0.01}
+                      step="0.01"
                       value={coPrice}
                       onChange={(e) => setCoPrice(e.target.value)}
                       placeholder="4000"
@@ -691,8 +693,9 @@ function ProjectDetailView({
                     <Label>{isFr ? "Coût lié HT (optionnel)" : "Linked cost HT (optional)"}</Label>
                     <Input
                       type="number"
+                      inputMode="decimal"
                       min={0}
-                      step="100"
+                      step="0.01"
                       value={coCost}
                       onChange={(e) => setCoCost(e.target.value)}
                     />

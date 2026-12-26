@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarClock, CheckCircle2, Pause, Play, Plus, Receipt, Trash2, X } from "lucide-react";
+import Link from "next/link";
+import { CalendarClock, CheckCircle2, ExternalLink, Pause, Play, Plus, Receipt, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -172,11 +173,11 @@ export function DemoRetainersTab({
               </div>
               <div className="space-y-1">
                 <Label>{isFr ? `Forfait HT (${state.settings.currency})` : `Fee HT (${state.settings.currency})`}</Label>
-                <Input type="number" min={100} step="100" value={monthlyFee} onChange={(e) => setMonthlyFee(e.target.value)} required />
+                <Input type="number" inputMode="decimal" min={0.01} step="0.01" value={monthlyFee} onChange={(e) => setMonthlyFee(e.target.value)} required />
               </div>
               <div className="space-y-1">
                 <Label>{isFr ? "Coût mensuel HT" : "Cost HT / mo"}</Label>
-                <Input type="number" min={0} step="100" value={monthlyCost} onChange={(e) => setMonthlyCost(e.target.value)} />
+                <Input type="number" inputMode="decimal" min={0} step="0.01" value={monthlyCost} onChange={(e) => setMonthlyCost(e.target.value)} />
               </div>
               <div className="space-y-1">
                 <Label>{isFr ? "Jour de facturation" : "Billing day (1–28)"}</Label>
@@ -297,6 +298,13 @@ export function DemoRetainersTab({
                             <span className="font-semibold tabular-nums">
                               {formatCurrency(inv.amountTtcCentimes, ret.currency, locale)} TTC
                             </span>
+                            <Link
+                              href={`/i/${inv.token}`}
+                              className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-6 gap-1 px-2 text-[11px]")}
+                            >
+                              <ExternalLink className="size-3" />
+                              PDF
+                            </Link>
                             {canManage && eff !== "paid" && (
                               <Button
                                 size="sm"
