@@ -1,20 +1,35 @@
 "use client";
 
-import { use } from "react";
 import Link from "next/link";
 import { ArrowLeft, Printer } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { MilestoneStatusBadge } from "@/components/status-badge";
 import { effectiveMilestoneStatus, formatCurrency } from "@/lib/finance";
 import { DEMO_TODAY } from "@/lib/demo-data";
+import type { PublicInvoicePayload } from "@/lib/supabase-workspace";
 import { useWorkspace } from "@/lib/workspace-store";
 import { cn } from "@/lib/utils";
 
-export default function PublicInvoiceClient({ params }: { params: Promise<{ token: string }> }) {
-  const { token } = use(params);
+type Props = {
+  token: string;
+  serverData: PublicInvoicePayload | null;
+  backHref?: string;
+};
+
+export default function PublicInvoiceClient({ token, serverData, backHref }: Props) {
+  const isCloud = Boolean(serverData);
   const state = useWorkspace();
 
-  let clientId: string | null = null;
+  let studio = state.settings;
+  let client: {
+    companyName: string;
+    contactName: string;
+    address: string;
+    ice: string;
+    ifNumber: string;
+    rc: string;
+    preferredLocale: "fr" | "en";
+  } | null = null;
   let title = "";
   let currency: "MAD" | "EUR" | "USD" = state.settings.currency;
   let tvaRatePercent = state.settings.tvaRatePercent;
@@ -28,46 +43,67 @@ export default function PublicInvoiceClient({ params }: { params: Promise<{ toke
   let status: "upcoming" | "sent" | "paid" = "sent";
   let found = false;
 
-  for (const project of state.projects) {
-    const m = project.milestones.find((x) => x.token === token);
-    if (m) {
-      found = true;
-      clientId = project.clientId;
-      title = project.title;
-      currency = project.currency;
-      tvaRatePercent = project.tvaRatePercent;
-      lineLabel = m.label;
-      metaRight = `${m.percentage}%`;
-      invoiceNumber = m.invoiceNumber;
-      dueDate = m.dueDate;
-      amountHtCentimes = m.amountHtCentimes;
-      tvaCentimes = m.tvaCentimes;
-      amountTtcCentimes = m.amountTtcCentimes;
-      status = m.status;
-      break;
-    }
-  }
-
-  if (!found) {
-    for (const ret of state.retainers) {
-      const inv = ret.invoices.find((x) => x.token === token);
-      if (inv) {
+  if (isCloud && serverData) {
+    found = true;
+    studio = { ...state.settings, ...serverData.studio };
+    client = serverData.client;
+    title = serverData.invoice.title;
+    currency = serverData.invoice.currency;
+    tvaRatePercent = serverData.invoice.tvaRatePercent;
+    lineLabel = serverData.invoice.lineLabel;
+    metaRight = serverData.invoice.metaRight;
+    invoiceNumber = serverData.invoice.invoiceNumber;
+    dueDate = serverData.invoice.dueDate;
+    amountHtCentimes = serverData.invoice.amountHtCentimes;
+    tvaCentimes = serverData.invoice.tvaCentimes;
+    amountTtcCentimes = serverData.invoice.amountTtcCentimes;
+    status = serverData.invoice.status;
+  } else {
+    let clientId: string | null = null;
+    for (const project of state.projects) {
+      const m = project.milestones.find((x) => x.token === token);
+      if (m) {
         found = true;
-        clientId = ret.clientId;
-        title = ret.title;
-        currency = ret.currency;
-        tvaRatePercent = ret.tvaRatePercent;
-        lineLabel = inv.monthLabel;
-        metaRight = inv.monthLabel;
-        invoiceNumber = inv.invoiceNumber;
-        dueDate = inv.dueDate;
-        amountHtCentimes = inv.amountHtCentimes;
-        tvaCentimes = inv.tvaCentimes;
-        amountTtcCentimes = inv.amountTtcCentimes;
-        status = inv.status;
+        clientId = project.clientId;
+        title = project.title;
+        currency = project.currency;
+        tvaRatePercent = project.tvaRatePercent;
+        lineLabel = m.label;
+        metaRight = `${m.percentage}%`;
+        invoiceNumber = m.invoiceNumber;
+        dueDate = m.dueDate;
+        amountHtCentimes = m.amountHtCentimes;
+        tvaCentimes = m.tvaCentimes;
+        amountTtcCentimes = m.amountTtcCentimes;
+        status = m.status;
         break;
       }
     }
+
+    if (!found) {
+      for (const ret of state.retainers) {
+        const inv = ret.invoices.find((x) => x.token === token);
+        if (inv) {
+          found = true;
+          clientId = ret.clientId;
+          title = ret.title;
+          currency = ret.currency;
+          tvaRatePercent = ret.tvaRatePercent;
+          lineLabel = inv.monthLabel;
+          metaRight = inv.monthLabel;
+          invoiceNumber = inv.invoiceNumber;
+          dueDate = inv.dueDate;
+          amountHtCentimes = inv.amountHtCentimes;
+          tvaCentimes = inv.tvaCentimes;
+          amountTtcCentimes = inv.amountTtcCentimes;
+          status = inv.status;
+          break;
+        }
+      }
+    }
+
+    const demoClient = clientId ? state.clients.find((c) => c.id === clientId) : undefined;
+    client = demoClient ?? null;
   }
 
   if (!found) {
@@ -75,30 +111,36 @@ export default function PublicInvoiceClient({ params }: { params: Promise<{ toke
       <main className="mx-auto flex min-h-screen max-w-xl flex-col items-center justify-center px-6 text-center">
         <h1 className="font-display text-2xl font-semibold">Invoice not found</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          This invoice link may be invalid or demo data was reset.
+          This invoice link may be invalid or no longer available.
         </p>
-        <Link href="/demo" className={cn(buttonVariants({ size: "lg" }), "mt-6")}>
+        <Link href={backHref ?? "/"} className={cn(buttonVariants({ size: "lg" }), "mt-6")}>
           Back to DevisFlow
         </Link>
       </main>
     );
   }
 
-  const client = state.clients.find((c) => c.id === clientId);
-  const locale = client?.preferredLocale ?? state.settings.defaultLocale;
+  const locale = client?.preferredLocale ?? studio.defaultLocale;
   const isFr = locale === "fr";
-  const effStatus = effectiveMilestoneStatus({ status, dueDate }, DEMO_TODAY);
+  const todayIso = isCloud ? new Date().toISOString().slice(0, 10) : DEMO_TODAY;
+  const effStatus = effectiveMilestoneStatus({ status, dueDate }, todayIso);
 
   return (
     <div className="min-h-screen bg-muted/30 py-6 sm:py-10">
       <div className="no-print mx-auto mb-4 flex max-w-3xl flex-wrap items-center justify-between gap-2 px-4 sm:px-6">
-        <Link
-          href="/demo"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft className="size-3.5" />
-          {isFr ? "Retour au tableau de bord" : "Back to workspace"}
-        </Link>
+        {backHref ? (
+          <Link
+            href={backHref}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+          >
+            <ArrowLeft className="size-3.5" />
+            {isFr ? "Retour au tableau de bord" : "Back to workspace"}
+          </Link>
+        ) : (
+          <span className="text-xs font-medium text-muted-foreground">
+            {studio.studioName} · {invoiceNumber}
+          </span>
+        )}
         <Button size="sm" onClick={() => window.print()}>
           <Printer className="size-3.5" />
           {isFr ? "Imprimer / PDF" : "Print / Save PDF"}
@@ -112,21 +154,21 @@ export default function PublicInvoiceClient({ params }: { params: Promise<{ toke
               <span className="flex size-7 items-center justify-center rounded-sm bg-primary text-[11px] font-bold text-primary-foreground">
                 DF
               </span>
-              <p className="font-display text-xl font-semibold">{state.settings.studioName}</p>
+              <p className="font-display text-xl font-semibold">{studio.studioName}</p>
             </div>
-            {state.settings.address && (
-              <p className="text-xs text-muted-foreground">{state.settings.address}</p>
+            {studio.address && (
+              <p className="text-xs text-muted-foreground">{studio.address}</p>
             )}
             <p className="text-xs text-muted-foreground">
-              {state.settings.email}
-              {state.settings.phone ? ` · ${state.settings.phone}` : ""}
+              {studio.email}
+              {studio.phone ? ` · ${studio.phone}` : ""}
             </p>
             <p className="pt-1 font-mono text-[11px] text-muted-foreground">
               {[
-                state.settings.ice && `ICE ${state.settings.ice}`,
-                state.settings.ifNumber && `IF ${state.settings.ifNumber}`,
-                state.settings.rc && `RC ${state.settings.rc}`,
-                state.settings.patente && `TP ${state.settings.patente}`,
+                studio.ice && `ICE ${studio.ice}`,
+                studio.ifNumber && `IF ${studio.ifNumber}`,
+                studio.rc && `RC ${studio.rc}`,
+                studio.patente && `TP ${studio.patente}`,
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -221,11 +263,15 @@ export default function PublicInvoiceClient({ params }: { params: Promise<{ toke
           <p className="font-semibold uppercase tracking-wider text-foreground">
             {isFr ? "Instructions de paiement" : "Payment instructions"}
           </p>
-          <p className="mt-1">{state.settings.bankInstructions}</p>
+          <p className="mt-1">{studio.bankInstructions}</p>
           <p className="mt-4 text-[11px] italic">
-            {isFr
-              ? "Document de démonstration généré par DevisFlow — vérifiez les mentions fiscales obligatoires auprès de votre comptable."
-              : "Demo invoice generated with DevisFlow — always verify mandatory legal/tax invoice details with your accountant."}
+            {isCloud
+              ? isFr
+                ? "Facture générée avec DevisFlow — vérifiez toujours les mentions fiscales obligatoires auprès de votre comptable."
+                : "Invoice generated with DevisFlow — always verify mandatory legal/tax invoice details with your accountant."
+              : isFr
+                ? "Document de démonstration généré par DevisFlow — vérifiez les mentions fiscales obligatoires auprès de votre comptable."
+                : "Demo invoice generated with DevisFlow — always verify mandatory legal/tax invoice details with your accountant."}
           </p>
         </footer>
       </article>

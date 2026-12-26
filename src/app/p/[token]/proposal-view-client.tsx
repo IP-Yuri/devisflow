@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, CheckCircle2, Printer } from "lucide-react";
 import { toast } from "sonner";
@@ -9,6 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { computeTaxBreakdown, formatCurrency } from "@/lib/finance";
+import { createClient as createBrowserSupabase } from "@/lib/supabase/client";
+import type { PublicProposalPayload } from "@/lib/supabase-workspace";
 import {
   approveProposal,
   recordProposalView,
@@ -17,11 +19,26 @@ import {
 } from "@/lib/workspace-store";
 import { cn } from "@/lib/utils";
 
-export default function PublicProposalClient({ params }: { params: Promise<{ token: string }> }) {
-  const { token } = use(params);
+type Props = {
+  token: string;
+  serverData: PublicProposalPayload | null;
+  backHref?: string;
+};
+
+export default function PublicProposalClient({ token, serverData, backHref }: Props) {
+  const isCloud = Boolean(serverData);
   const state = useWorkspace();
-  const proposal = state.proposals.find((p) => p.token === token);
-  const client = proposal ? state.clients.find((c) => c.id === proposal.clientId) : undefined;
+  const demoProposal = isCloud ? undefined : state.proposals.find((p) => p.token === token);
+  const demoClient =
+    !isCloud && demoProposal ? state.clients.find((c) => c.id === demoProposal.clientId) : undefined;
+
+  const [cloudProposal, setCloudProposal] = useState(serverData?.proposal ?? null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const proposal = isCloud ? cloudProposal : demoProposal;
+  const studio = isCloud ? serverData!.studio : state.settings;
+  const client = isCloud ? serverData!.client : demoClient ?? null;
+
   const viewLogged = useRef(false);
 
   const defaultTierId =
@@ -38,20 +55,33 @@ export default function PublicProposalClient({ params }: { params: Promise<{ tok
   const activeTierId = pickedTierId || defaultTierId;
 
   useEffect(() => {
-    if (!proposal || viewLogged.current || proposal.status === "approved") return;
+    if (!proposal || viewLogged.current || proposal.status === "approved" || proposal.status === "declined") {
+      return;
+    }
     viewLogged.current = true;
     const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
-    recordProposalView(token, isMobile ? "mobile" : "desktop", 60);
-  }, [proposal, token]);
+    const device = isMobile ? "mobile" : "desktop";
+
+    if (isCloud) {
+      const supabase = createBrowserSupabase();
+      void supabase.rpc("record_public_proposal_view", {
+        p_token: token,
+        p_device: device,
+        p_duration_seconds: 60,
+      });
+    } else {
+      recordProposalView(token, device, 60);
+    }
+  }, [isCloud, proposal, token]);
 
   if (!proposal) {
     return (
       <main className="mx-auto flex min-h-screen max-w-xl flex-col items-center justify-center px-6 text-center">
         <h1 className="font-display text-2xl font-semibold">Proposal not found</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          This private link may be invalid or reset.
+          This private link may be invalid or no longer available.
         </p>
-        <Link href="/demo" className={cn(buttonVariants({ size: "lg" }), "mt-6")}>
+        <Link href={backHref ?? "/"} className={cn(buttonVariants({ size: "lg" }), "mt-6")}>
           Back to DevisFlow
         </Link>
       </main>
@@ -64,12 +94,59 @@ export default function PublicProposalClient({ params }: { params: Promise<{ tok
   const tax = computeTaxBreakdown(activeTier?.priceHtCentimes ?? 0, proposal.tvaRatePercent);
   const approved = proposal.status === "approved";
 
-  const handleApprove = (e: React.FormEvent) => {
+  const handleApprove = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!activeTier) return;
     if (!approverName.trim()) {
       toast.error(isFr ? "Entrez votre nom pour valider." : "Enter your name to confirm approval.");
       return;
     }
+
+    if (isCloud) {
+      setSubmitting(true);
+      try {
+        const supabase = createBrowserSupabase();
+        const { data, error } = await supabase.rpc("approve_public_proposal", {
+          p_token: token,
+          p_tier_id: activeTier.id,
+          p_approver_name: approverName.trim(),
+        });
+        const res = data as {
+          ok?: boolean;
+          approvedByName?: string;
+          approvedAt?: string;
+          selectedTierId?: string;
+        } | null;
+        if (error || !res?.ok) {
+          toast.error(
+            isFr
+              ? "Impossible de valider cette proposition. Réessayez."
+              : "Could not approve this proposal. Please try again."
+          );
+          return;
+        }
+        setCloudProposal((prev) =>
+          prev
+            ? {
+                ...prev,
+                status: "approved",
+                selectedTierId: res.selectedTierId ?? activeTier.id,
+                approvedByName: res.approvedByName ?? approverName.trim(),
+                approvedAt: res.approvedAt ?? new Date().toISOString(),
+              }
+            : prev
+        );
+        toast.success(
+          isFr
+            ? "Proposition approuvée ! Projet et échéances créés automatiquement."
+            : "Proposal approved! Project & milestone invoices created automatically."
+        );
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
     const createdProject = approveProposal(token, activeTier.id, approverName);
     if (createdProject) {
       toast.success(
@@ -80,10 +157,35 @@ export default function PublicProposalClient({ params }: { params: Promise<{ tok
     }
   };
 
-  const handleRevision = (e: React.FormEvent) => {
+  const handleRevision = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!revisionText.trim()) return;
-    submitProposalRevision(token, revisionText);
+    const note = revisionText.trim();
+    if (!note) return;
+
+    if (isCloud) {
+      setSubmitting(true);
+      try {
+        const supabase = createBrowserSupabase();
+        const { data, error } = await supabase.rpc("submit_public_proposal_revision", {
+          p_token: token,
+          p_note: note,
+        });
+        const res = data as { ok?: boolean } | null;
+        if (error || !res?.ok) {
+          toast.error(isFr ? "Envoi impossible. Réessayez." : "Could not send note. Please try again.");
+          return;
+        }
+        setCloudProposal((prev) => (prev ? { ...prev, revisionNote: note } : prev));
+        toast.success(isFr ? "Note envoyée au studio." : "Revision note sent to the studio.");
+        setRevisionText("");
+        setShowRevision(false);
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    submitProposalRevision(token, note);
     toast.success(isFr ? "Note envoyée au studio." : "Revision note sent to the studio.");
     setRevisionText("");
     setShowRevision(false);
@@ -92,13 +194,19 @@ export default function PublicProposalClient({ params }: { params: Promise<{ tok
   return (
     <div className="min-h-screen bg-muted/30 py-6 sm:py-10">
       <div className="no-print mx-auto mb-4 flex max-w-4xl flex-wrap items-center justify-between gap-2 px-4 sm:px-6">
-        <Link
-          href="/demo"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft className="size-3.5" />
-          {isFr ? "Retour au tableau de bord" : "Back to workspace"}
-        </Link>
+        {backHref ? (
+          <Link
+            href={backHref}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+          >
+            <ArrowLeft className="size-3.5" />
+            {isFr ? "Retour au tableau de bord" : "Back to workspace"}
+          </Link>
+        ) : (
+          <span className="text-xs font-medium text-muted-foreground">
+            {studio.studioName} · {proposal.reference}
+          </span>
+        )}
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={() => window.print()}>
             <Printer className="size-3.5" />
@@ -115,22 +223,22 @@ export default function PublicProposalClient({ params }: { params: Promise<{ tok
                 DF
               </span>
               <p className="font-display text-xl font-semibold tracking-tight">
-                {state.settings.studioName}
+                {studio.studioName}
               </p>
             </div>
-            {state.settings.address && (
-              <p className="text-xs text-muted-foreground">{state.settings.address}</p>
+            {studio.address && (
+              <p className="text-xs text-muted-foreground">{studio.address}</p>
             )}
             <p className="text-xs text-muted-foreground">
-              {state.settings.email}
-              {state.settings.phone ? ` · ${state.settings.phone}` : ""}
+              {studio.email}
+              {studio.phone ? ` · ${studio.phone}` : ""}
             </p>
-            {(state.settings.ice || state.settings.rc || state.settings.ifNumber) && (
+            {(studio.ice || studio.rc || studio.ifNumber) && (
               <p className="pt-1 font-mono text-[11px] text-muted-foreground">
                 {[
-                  state.settings.ice && `ICE ${state.settings.ice}`,
-                  state.settings.ifNumber && `IF ${state.settings.ifNumber}`,
-                  state.settings.rc && `RC ${state.settings.rc}`,
+                  studio.ice && `ICE ${studio.ice}`,
+                  studio.ifNumber && `IF ${studio.ifNumber}`,
+                  studio.rc && `RC ${studio.rc}`,
                 ]
                   .filter(Boolean)
                   .join(" · ")}
@@ -188,7 +296,7 @@ export default function PublicProposalClient({ params }: { params: Promise<{ tok
 
           <div className={cn("grid gap-4", proposal.mode === "tiered" ? "md:grid-cols-3" : "max-w-lg")}>
             {proposal.tiers.map((tier) => {
-              const selected = activeTier.id === tier.id;
+              const selected = activeTier?.id === tier.id;
               const tierTax = computeTaxBreakdown(tier.priceHtCentimes, proposal.tvaRatePercent);
               return (
                 <button
@@ -236,33 +344,35 @@ export default function PublicProposalClient({ params }: { params: Promise<{ tok
           </div>
         </section>
 
-        <section className="flex flex-col items-end border-t border-border pt-6">
-          <div className="w-full max-w-xs space-y-2 text-sm tabular-nums">
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">
-                {isFr ? `Total HT (${activeTier.name})` : `Subtotal HT (${activeTier.name})`}
-              </span>
-              <span className="font-medium">
-                {formatCurrency(tax.htCentimes, proposal.currency, proposal.locale)}
-              </span>
+        {activeTier && (
+          <section className="flex flex-col items-end border-t border-border pt-6">
+            <div className="w-full max-w-xs space-y-2 text-sm tabular-nums">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">
+                  {isFr ? `Total HT (${activeTier.name})` : `Subtotal HT (${activeTier.name})`}
+                </span>
+                <span className="font-medium">
+                  {formatCurrency(tax.htCentimes, proposal.currency, proposal.locale)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">TVA ({proposal.tvaRatePercent}%)</span>
+                <span className="font-medium">
+                  {formatCurrency(tax.tvaCentimes, proposal.currency, proposal.locale)}
+                </span>
+              </div>
+              <div className="flex justify-between border-t border-foreground pt-2 text-base font-semibold">
+                <span>Total TTC</span>
+                <span>{formatCurrency(tax.ttcCentimes, proposal.currency, proposal.locale)}</span>
+              </div>
+              <p className="text-right text-[11px] text-muted-foreground">
+                {isFr
+                  ? `Échéancier par défaut : ${studio.defaultSplit.join(" / ")} %`
+                  : `Default milestone split: ${studio.defaultSplit.join(" / ")}%`}
+              </p>
             </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">TVA ({proposal.tvaRatePercent}%)</span>
-              <span className="font-medium">
-                {formatCurrency(tax.tvaCentimes, proposal.currency, proposal.locale)}
-              </span>
-            </div>
-            <div className="flex justify-between border-t border-foreground pt-2 text-base font-semibold">
-              <span>Total TTC</span>
-              <span>{formatCurrency(tax.ttcCentimes, proposal.currency, proposal.locale)}</span>
-            </div>
-            <p className="text-right text-[11px] text-muted-foreground">
-              {isFr
-                ? `Échéancier par défaut : ${state.settings.defaultSplit.join(" / ")} %`
-                : `Default milestone split: ${state.settings.defaultSplit.join(" / ")}%`}
-            </p>
-          </div>
-        </section>
+          </section>
+        )}
 
         <section className="no-print mt-8 rounded-sm border border-border bg-muted/30 p-6">
           {approved ? (
@@ -282,9 +392,11 @@ export default function PublicProposalClient({ params }: { params: Promise<{ tok
                   </p>
                 </div>
               </div>
-              <Link href="/demo" className={buttonVariants({ size: "lg" })}>
-                {isFr ? "Voir le projet créé" : "Open created project"}
-              </Link>
+              {backHref && (
+                <Link href={backHref} className={buttonVariants({ size: "lg" })}>
+                  {isFr ? "Voir le projet créé" : "Open created project"}
+                </Link>
+              )}
             </div>
           ) : (
             <div className="space-y-4">
@@ -292,8 +404,8 @@ export default function PublicProposalClient({ params }: { params: Promise<{ tok
                 <div className="space-y-1.5 sm:col-span-6">
                   <Label htmlFor="approver-name">
                     {isFr
-                      ? `Votre nom complet (pour valider ${activeTier.name})`
-                      : `Your full name (to approve ${activeTier.name})`}
+                      ? `Votre nom complet (pour valider ${activeTier?.name ?? ""})`
+                      : `Your full name (to approve ${activeTier?.name ?? ""})`}
                   </Label>
                   <Input
                     id="approver-name"
@@ -304,7 +416,7 @@ export default function PublicProposalClient({ params }: { params: Promise<{ tok
                   />
                 </div>
                 <div className="sm:col-span-6">
-                  <Button type="submit" size="lg" className="w-full">
+                  <Button type="submit" size="lg" className="w-full" disabled={submitting}>
                     {isFr
                       ? `Approuver — ${formatCurrency(tax.ttcCentimes, proposal.currency, proposal.locale)} TTC`
                       : `Approve — ${formatCurrency(tax.ttcCentimes, proposal.currency, proposal.locale)} TTC`}
@@ -338,7 +450,7 @@ export default function PublicProposalClient({ params }: { params: Promise<{ tok
                           : "e.g. Can we adjust the delivery date by one week?"
                       }
                     />
-                    <Button type="submit" variant="outline" size="sm">
+                    <Button type="submit" variant="outline" size="sm" disabled={submitting}>
                       {isFr ? "Envoyer la note" : "Send note"}
                     </Button>
                   </form>
@@ -353,7 +465,7 @@ export default function PublicProposalClient({ params }: { params: Promise<{ tok
             <p className="font-semibold uppercase tracking-wider text-foreground">
               {isFr ? "Modalités de paiement" : "Payment terms"}
             </p>
-            <p className="mt-1">{state.settings.bankInstructions}</p>
+            <p className="mt-1">{studio.bankInstructions}</p>
           </div>
           <div className="rounded-sm border border-border p-4">
             <p className="text-xs font-semibold uppercase tracking-wider">
